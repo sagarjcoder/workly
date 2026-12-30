@@ -73,22 +73,19 @@ export function NotificationsModal({ open, onOpenChange }: NotificationsModalPro
                   key={n.id}
                   type="button"
                   onClick={() => {
-                    if (n.type === "INVITE_RECEIVED" && n.actionPayload) {
-                      try {
-                        const payload = JSON.parse(n.actionPayload) as {
-                          inviteToken?: string;
-                          acceptUrl?: string;
-                        };
-                        const target =
-                          payload?.acceptUrl ||
-                          (payload?.inviteToken ? `/invite/${payload.inviteToken}` : null);
-                        if (target) {
-                          onOpenChange(false);
-                          router.push(target);
-                        }
-                      } catch {
-                        // silently ignore if payload is malformed
+                    if (!n.actionPayload) return;
+                    try {
+                      const payload = typeof n.actionPayload === "string"
+                        ? JSON.parse(n.actionPayload)
+                        : n.actionPayload;
+                      const target = payload.acceptUrl || payload.issueUrl ||
+                        (payload.inviteToken && `/invite/${payload.inviteToken}`);
+                      if (typeof target === "string" && /^\/(invite|app)\//.test(target)) {
+                        onOpenChange(false);
+                        router.push(target);
                       }
+                    } catch {
+                      // Ignore malformed legacy payloads.
                     }
                   }}
                   className="flex w-full items-start gap-3 border-b last:border-b-0 px-4 py-3 text-left text-sm hover:bg-muted/60 focus-visible:outline-none focus-visible:bg-muted/80 transition-colors"

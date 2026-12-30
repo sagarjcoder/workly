@@ -1,129 +1,38 @@
-# Docker Compose configuration for Workly
-#
-# Usage:
-#   - Full stack: docker-compose --profile full up
-#   - Local dev (database + kafka): docker-compose up
-#
-# Default behavior runs PostgreSQL, Zookeeper, and Kafka, allowing you to run
-# backend and frontend locally while using containerized infrastructure services.
-
+# A fresh checkout needs only docker compose up -d --build --wait
 services:
+  init:
+    extends: { file: compose.app.yml, service: init }
+
+  frontend:
+    extends: { file: compose.app.yml, service: frontend }
+
   postgres:
     image: postgres:16
-    container_name: workly-postgres
-    restart: unless-stopped
-    environment:
-      POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: postgres
-      POSTGRES_DB: workly
-    ports:
-      - "5432:5432"
-    volumes:
-      - psql-db:/var/lib/postgresql/data
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres"]
-      interval: 10s
-      timeout: 5s
-      retries: 5
-
-  zookeeper:
-    image: confluentinc/cp-zookeeper:7.5.0
-    container_name: workly-zookeeper
-    restart: unless-stopped
-    environment:
-      ZOOKEEPER_CLIENT_PORT: 2181
-      ZOOKEEPER_TICK_TIME: 2000
-    ports:
-      - "2181:2181"
-    volumes:
-      - zookeeper-data:/var/lib/zookeeper/data
-      - zookeeper-log:/var/lib/zookeeper/log
-    healthcheck:
-      test: ["CMD", "bash", "-c", "echo stat | nc localhost 2181"]
-      interval: 10s
-      timeout: 5s
-      retries: 5
-
-  kafka:
-    image: confluentinc/cp-kafka:7.5.0
-    container_name: workly-kafka
     restart: unless-stopped
     depends_on:
-      zookeeper:
-        condition: service_healthy
-    ports:
-      - "9092:9092"
-      - "9093:9093"
+      init:
+        condition: service_completed_successfully
     environment:
-      KAFKA_BROKER_ID: 1
-      KAFKA_ZOOKEEPER_CONNECT: zookeeper:2181
-      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://localhost:9092,PLAINTEXT_INTERNAL://kafka:29092
-      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT,PLAINTEXT_INTERNAL:PLAINTEXT
-      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT_INTERNAL
-      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
-      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "true"
-    healthcheck:
-      test: ["CMD-SHELL", "kafka-broker-api-versions --bootstrap-server localhost:9092 || exit 1"]
-      interval: 10s
-      timeout: 30s
-      retries: 10
-      start_period: 40s
+      POSTGRES_DB: workly
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD_FILE: /run/workly/postgres
     volumes:
-      - kafka-data:/var/lib/kafka/data
+      - psql-db:/var/lib/postgresql/data
+      - credentials:/run/workly:ro
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres", "-d", "workly"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
 
   backend:
-    build:
-      context: ./workly-backend
-      dockerfile: Dockerfile
-    container_name: workly-backend
-    restart: unless-stopped
-    ports:
-      - "8080:8080"
-      - "8081:8081"
+    extends: { file: compose.app.yml, service: backend }
     environment:
-      # These default to the in-network containers, but any value set in .env
-      # takes precedence — point at an external Postgres/Kafka by setting them
-      # there (managed DB, cloud broker, etc.) with no compose edits needed.
-      #
-      # Kafka inside the Docker network uses the internal listener
-      # (PLAINTEXT_INTERNAL://kafka:29092 as configured on the kafka service).
-      KAFKA_BOOTSTRAP_SERVERS: ${KAFKA_BOOTSTRAP_SERVERS:-kafka:29092}
-      # JDBC URL for the Postgres container in this compose file.
-      DB_URL: ${DB_URL:-jdbc:postgresql://postgres:5432/workly}
-    env_file:
-      - .env
+      BUNDLED_DB_PASSWORD_FILE: /run/workly/postgres
     depends_on:
       postgres:
         condition: service_healthy
-      kafka:
-        condition: service_healthy
-    profiles:
-      - full
-
-  frontend:
-    build:
-      context: ./workly-frontend
-      dockerfile: Dockerfile
-      args:
-        NEXT_PUBLIC_API_BASE_URL: ${NEXT_PUBLIC_API_BASE_URL:-http://localhost:8080}
-    container_name: workly-frontend
-    restart: unless-stopped
-    ports:
-      - "3000:3000"
-    environment:
-      # Runtime backend URL (read by the /config route at request time).
-      # Defaults to the build-time value; override in .env to re-point without
-      # rebuilding the image.
-      API_BASE_URL: ${API_BASE_URL:-${NEXT_PUBLIC_API_BASE_URL:-http://localhost:8080}}
-    env_file:
-      - .env
-    depends_on:
-      - backend
-    profiles:
-      - full
 
 volumes:
   psql-db:
-  kafka-data:
-  zookeeper-data:
-  zookeeper-log:
+  credentials:

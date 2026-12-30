@@ -203,14 +203,7 @@ export default function LoginPage() {
           transition={{ delay: 0.9, duration: 0.4 }}
           className="text-center text-xs text-muted-foreground lg:text-left"
         >
-          By signing in, you agree to our{" "}
-          <Link href="#" className="underline transition-colors hover:text-foreground">
-            Terms of Service
-          </Link>{" "}
-          and{" "}
-          <Link href="#" className="underline transition-colors hover:text-foreground">
-            Privacy Policy
-          </Link>
+          Use the account you created on this Workly server.
         </motion.p>
       </motion.div>
 

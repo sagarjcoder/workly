@@ -8,10 +8,10 @@ export function HeroSection() {
       <div className="mx-auto max-w-7xl px-4 py-20 sm:px-6 sm:py-28 lg:px-8 lg:py-32">
         <div className="mx-auto max-w-3xl text-center">
           <h1 className="text-balance text-4xl font-bold tracking-tight text-foreground sm:text-5xl lg:text-6xl">
-            Ship projects faster with your entire team
+            Project management you can host anywhere
           </h1>
           <p className="mx-auto mt-6 max-w-2xl text-pretty text-lg leading-relaxed text-muted-foreground">
-            The complete project management platform that helps agile teams plan sprints, track issues, and deliver exceptional products on time.
+            Workly is open-source project management for small teams and larger organizations. Plan sprints, assign issues and track progress on your own infrastructure.
           </p>
           <div className="mt-10 flex flex-col items-center justify-center gap-3">
             <Link href="/register">

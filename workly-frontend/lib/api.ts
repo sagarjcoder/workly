@@ -2,7 +2,7 @@
 // the server during SSR. For "deploy anywhere without rebuilding", the runtime
 // value from /config (backed by the server-side API_BASE_URL env var) wins.
 const BUILD_TIME_API_BASE_URL =
-  process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8080";
+  process.env.NEXT_PUBLIC_API_BASE_URL || "";
 
 let resolvedApiBaseUrl: string = BUILD_TIME_API_BASE_URL;
 let apiBaseUrlPromise: Promise<string> | null = null;
@@ -21,7 +21,7 @@ async function resolveApiBaseUrl(): Promise<string> {
       const res = await fetch("/config", { cache: "no-store" });
       if (res.ok) {
         const data = await res.json();
-        if (data?.apiBaseUrl) {
+        if (typeof data?.apiBaseUrl === "string") {
           resolvedApiBaseUrl = data.apiBaseUrl;
         }
       }
@@ -58,7 +58,13 @@ export function setOnUnauthorized(callback: () => void) {
   onUnauthorized = callback;
 }
 
-async function refreshToken(): Promise<boolean> {
+let refreshing: Promise<boolean> | null = null;
+
+function refreshToken(): Promise<boolean> {
+  return refreshing ??= rotateToken().finally(() => { refreshing = null; });
+}
+
+async function rotateToken(): Promise<boolean> {
   try {
     const baseUrl = await resolveApiBaseUrl();
     const response = await fetch(`${baseUrl}/auth/refresh`, {
@@ -171,7 +177,7 @@ export const authApi = {
     }),
 
   register: (name: string, email: string, password: string, orgName: string) =>
-    apiRequest<{ user: { id: number; name: string; email: string; createdAt: string; updatedAt: string }; organizationId: number; organizationSlug: string }>("/auth/register", {
+    apiRequest<{ accessToken: string; userId: number; organizationId: number }>("/auth/register", {
       method: "POST",
       body: JSON.stringify({ name, email, password, orgName }),
       skipAuth: true,
@@ -491,7 +497,7 @@ export interface Notification {
   type: string;
   message: string;
   actionEvent?: string | null;
-  actionPayload?: string | null;
+  actionPayload?: string | { inviteToken?: string; acceptUrl?: string; issueUrl?: string } | null;
   createdAt: string;
   readAt: string | null;
   read: boolean;

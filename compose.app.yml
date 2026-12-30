@@ -1,0 +1,77 @@
+# Application services shared by the bundled and managed database deployments.
+services:
+  init:
+    image: alpine:3.23
+    volumes:
+      - credentials:/secrets
+    command:
+      - sh
+      - -ec
+      - |
+        for name in jwt postgres; do
+          if [ ! -s "/secrets/$$name" ]; then
+            head -c 48 /dev/urandom | base64 > "/secrets/$$name.tmp"
+            chmod 444 "/secrets/$$name.tmp"
+            mv "/secrets/$$name.tmp" "/secrets/$$name"
+          fi
+        done
+
+  frontend:
+    build: ./workly-frontend
+    restart: unless-stopped
+    environment:
+      API_BASE_URL: ${API_BASE_URL:-}
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3000/config"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  backend:
+    build: ./workly-backend
+    restart: unless-stopped
+    depends_on:
+      init:
+        condition: service_completed_successfully
+      frontend:
+        condition: service_healthy
+    ports:
+      - "${WORKLY_BIND:-0.0.0.0}:${WORKLY_PORT:-3000}:8080"
+    volumes:
+      - credentials:/run/workly:ro
+    environment:
+      MANAGEMENT_ADDR: ":8081"
+      FRONTEND_URL: http://frontend:3000
+      DATABASE_URL: ${DATABASE_URL:-${DB_URL:-}}
+      DB_USERNAME: ${DB_USERNAME:-}
+      DB_PASSWORD: ${DB_PASSWORD:-}
+      JWT_SECRET_FILE: /run/workly/jwt
+      JWT_SECRET: ${JWT_SECRET:-}
+      JWT_REFRESH_DAYS: ${JWT_REFRESH_DAYS:-14}
+      JWT_ACCESS_MINUTES: ${JWT_ACCESS_MINUTES:-15}
+      COOKIE_SECURE: ${COOKIE_SECURE:-false}
+      COOKIE_SAME_SITE: ${COOKIE_SAME_SITE:-Strict}
+      INVITE_DAYS: ${INVITE_DAYS:-7}
+      CORS_ORIGIN: ${CORS_ORIGIN:-}
+      KAFKA_ENABLED: ${KAFKA_ENABLED:-}
+      KAFKA_BOOTSTRAP_SERVERS: ${KAFKA_BOOTSTRAP_SERVERS:-}
+      KAFKA_CONSUME: ${KAFKA_CONSUME:-true}
+      KAFKA_CONSUMER_GROUP_ID: ${KAFKA_CONSUMER_GROUP_ID:-workly-notifications}
+      KAFKA_TOPIC_ORG_EVENTS: ${KAFKA_TOPIC_ORG_EVENTS:-org.events}
+      KAFKA_CLIENT_ID: ${KAFKA_CLIENT_ID:-workly-backend}
+      KAFKA_SECURITY_PROTOCOL: ${KAFKA_SECURITY_PROTOCOL:-PLAINTEXT}
+      KAFKA_SASL_MECHANISM: ${KAFKA_SASL_MECHANISM:-PLAIN}
+      KAFKA_SASL_USERNAME: ${KAFKA_SASL_USERNAME:-}
+      KAFKA_SASL_PASSWORD: ${KAFKA_SASL_PASSWORD:-}
+      KAFKA_CA_FILE: ${KAFKA_CA_FILE:-}
+      KAFKA_SEND_TIMEOUT_SECONDS: ${KAFKA_SEND_TIMEOUT_SECONDS:-30}
+      OUTBOX_POLL_MS: ${OUTBOX_POLL_MS:-1000}
+      OUTBOX_BATCH_SIZE: ${OUTBOX_BATCH_SIZE:-50}
+      OUTBOX_MAX_ATTEMPTS: ${OUTBOX_MAX_ATTEMPTS:-5}
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/health"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+volumes:
+  credentials:

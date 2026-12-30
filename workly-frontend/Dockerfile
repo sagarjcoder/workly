@@ -1,47 +1,17 @@
-# Build stage
-FROM node:20-alpine AS build
+FROM node:24-alpine AS build
 WORKDIR /app
-
-# Copy package files
+ENV NEXT_TELEMETRY_DISABLED=1
 COPY package*.json ./
-
-# Install dependencies
-RUN npm ci
-
-# Copy source code
+RUN npm ci --no-audit --no-fund
 COPY . .
-
-# Build the application
-# Next.js public env vars need to be available at build time
-ARG NEXT_PUBLIC_API_BASE_URL=http://localhost:8080
-ENV NEXT_PUBLIC_API_BASE_URL=$NEXT_PUBLIC_API_BASE_URL
-
 RUN npm run build
 
-# Production stage
-FROM node:20-alpine AS runner
+FROM node:24-alpine
 WORKDIR /app
-
-ENV NODE_ENV=production
-
-# Copy package files
-COPY package*.json ./
-
-# Install only production dependencies
-RUN npm ci --only=production
-
-# Copy built application from build stage
-COPY --from=build /app/.next ./.next
-COPY --from=build /app/public ./public
-COPY --from=build /app/next.config.ts ./
-
-# Runtime backend URL — read at request time by the /config route, so this
-# image can be deployed to any host and re-pointed without a rebuild.
-# (NEXT_PUBLIC_API_BASE_URL above remains the build-time fallback.)
-ENV API_BASE_URL=""
-
-# Expose port
+ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 HOSTNAME=0.0.0.0 PORT=3000
+COPY --from=build --chown=node:node /app/.next/standalone ./
+COPY --from=build --chown=node:node /app/.next/static ./.next/static
+COPY --from=build --chown=node:node /app/public ./public
+USER node
 EXPOSE 3000
-
-# Start the application
-CMD ["npm", "start"]
+CMD ["node","server.js"]

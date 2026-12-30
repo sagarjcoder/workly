@@ -81,11 +81,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const register = async (name: string, email: string, password: string, organizationName: string) => {
     const response = await authApi.register(name, email, password, organizationName);
-    // After registration, login automatically
-    const loginResponse = await authApi.login(email, password);
     queryClient.clear();
-    setAccessToken(loginResponse.accessToken);
-    setUserId(loginResponse.userId);
+    setAccessToken(response.accessToken);
+    setUserId(response.userId);
     await refreshUser();
     return { organizationId: response.organizationId };
   };

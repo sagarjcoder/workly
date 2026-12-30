@@ -8,42 +8,12 @@ import {
 } from "lucide-react";
 
 const features = [
-  {
-    icon: LayoutDashboard,
-    name: "Agile Boards",
-    description:
-      "Visualize work with customizable Kanban and Scrum boards. Drag-and-drop cards, set WIP limits, and track progress at a glance.",
-  },
-  {
-    icon: Zap,
-    name: "Sprint Planning",
-    description:
-      "Plan sprints with story points, capacity tracking, and velocity charts. Break down epics into manageable tasks effortlessly.",
-  },
-  {
-    icon: Users,
-    name: "Team Collaboration",
-    description:
-      "Real-time updates, @mentions, comments, and file attachments. Keep everyone aligned and informed across projects.",
-  },
-  {
-    icon: BarChart3,
-    name: "Advanced Reporting",
-    description:
-      "Burn-down charts, cumulative flow diagrams, and custom dashboards. Get insights that drive better decisions.",
-  },
-  {
-    icon: GitBranch,
-    name: "Dev Integrations",
-    description:
-      "Connect with GitHub, GitLab, Bitbucket, and CI/CD tools. Link commits, PRs, and builds directly to issues.",
-  },
-  {
-    icon: Shield,
-    name: "Enterprise Security",
-    description:
-      "SSO, SCIM, audit logs, and granular permissions. SOC 2 Type II certified for peace of mind.",
-  },
+  { icon: LayoutDashboard, name: "Project boards", description: "Name columns for your workflow and drag issues between them." },
+  { icon: Zap, name: "Sprint planning", description: "Set a goal, estimate issues in story points and track completed points." },
+  { icon: Users, name: "Team collaboration", description: "Invite colleagues, assign work and discuss details in issue comments." },
+  { icon: BarChart3, name: "Project activity", description: "See who created, moved, assigned or completed each issue." },
+  { icon: GitBranch, name: "Issue tracking", description: "Break issues into subtasks, add labels and set priorities and due dates." },
+  { icon: Shield, name: "Access control", description: "Organize people into workspaces and control membership for each project." },
 ];
 
 export function FeaturesSection() {

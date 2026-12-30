@@ -51,7 +51,7 @@ import {
 } from "@/hooks/use-queries";
 import { IssueDetailPanel } from "@/components/app-shell/issue-detail-modal";
 import { useQueryClient } from "@tanstack/react-query";
-import type { IssueResponse, Priority } from "@/lib/types";
+import type { IssueResponse, Priority, MoveIssueRequest, IssueStatus } from "@/lib/types";
 import {
   PriorityGlyph,
   PRIORITY_META,
@@ -183,6 +183,11 @@ export function KanbanBoard({ orgId, projectId }: KanbanBoardProps) {
   const totalPts = allIssues.reduce((s, i) => s + (i.storyPoints ?? 0), 0);
   const donePts = allIssues.filter((i) => i.status === "DONE").reduce((s, i) => s + (i.storyPoints ?? 0), 0);
 
+  const columnStatus = useCallback((id: number): IssueStatus | undefined => {
+    const name = columns.find((c) => c.id === id)?.name.toUpperCase().replaceAll(" ", "_");
+    return name && ["TO_DO", "IN_PROGRESS", "IN_REVIEW", "DONE"].includes(name) ? name as IssueStatus : undefined;
+  }, [columns]);
+
   const handleCreateIssue = async (columnId: number) => {
     if (!newIssue.title.trim()) return;
     try {
@@ -194,6 +199,7 @@ export function KanbanBoard({ orgId, projectId }: KanbanBoardProps) {
           description: newIssue.description || undefined,
           priority: newIssue.priority as Priority,
           columnId,
+          status: columnStatus(columnId),
         },
       });
       setIsCreateIssueOpen(false);
@@ -238,7 +244,7 @@ export function KanbanBoard({ orgId, projectId }: KanbanBoardProps) {
         old?.map((i) => (i.id === draggingIssue.id ? { ...i, columnId: targetColumnId } : i))
       );
       try {
-        const moveData: { columnId: number; afterIssueId?: number } = { columnId: targetColumnId };
+        const moveData: MoveIssueRequest = { columnId: targetColumnId, status: columnStatus(targetColumnId) };
         if (targetIssue && targetIssue.id !== draggingIssue.id) moveData.afterIssueId = targetIssue.id;
         await moveIssue.mutateAsync({ orgId, projectId, issueId: draggingIssue.id, data: moveData });
       } catch {
@@ -248,7 +254,7 @@ export function KanbanBoard({ orgId, projectId }: KanbanBoardProps) {
       setDraggingIssue(null);
       setDragOverColumn(null);
     },
-    [draggingIssue, orgId, projectId, queryClient, moveIssue, toast]
+    [draggingIssue, orgId, projectId, queryClient, moveIssue, toast, columnStatus]
   );
 
   const openCreateIssueDialog = (columnId: number) => {

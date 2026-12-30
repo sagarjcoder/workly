@@ -1,0 +1,162 @@
+"""Exercise the full HTTP contract on a disposable Workly deployment."""
+import json
+import re
+import secrets
+import sys
+from http.cookiejar import CookieJar
+from urllib.error import HTTPError
+from urllib.request import Request, build_opener, HTTPCookieProcessor
+
+base = sys.argv[1] if len(sys.argv) > 1 else "http://127.0.0.1:3000"
+visited = set()
+
+
+class Client:
+    def __init__(self):
+        self.cookies = CookieJar()
+        self.http = build_opener(HTTPCookieProcessor(self.cookies))
+        self.access = None
+        self.email = secrets.token_hex(8) + "@example.test"
+        self.password = secrets.token_hex(12)
+
+    def call(self, method, path, data=None, expect=200, cookie=None):
+        headers = {"Content-Type": "application/json"}
+        if self.access:
+            headers["Authorization"] = "Bearer " + self.access
+        if cookie:
+            headers["Cookie"] = "refresh_token=" + cookie
+        body = json.dumps(data).encode() if data is not None else None
+        req = Request(base + path, body, headers, method=method)
+        try:
+            res = self.http.open(req, timeout=15)
+        except HTTPError as err:
+            res = err
+        raw = res.read()
+        assert res.status == expect, (method, path, res.status, raw[:300])
+        if expect < 300:
+            visited.add((method.lower(), path.split("?")[0]))
+        return json.loads(raw) if raw else None
+
+    def register(self):
+        data = dict(name="Test user", email=self.email, password=self.password, orgName="Sample")
+        result = self.call("POST", "/auth/register", data)
+        self.access = result["accessToken"]
+        self.uid = result["userId"]
+        self.org = "/orgs/" + str(result["organizationId"])
+        self.call("POST", "/auth/register", data, 409)
+
+
+owner, guest = Client(), Client()
+api, other = owner.call, guest.call
+api("GET", "/user", expect=401)
+owner.register()
+guest.register()
+old = next(iter(owner.cookies)).value
+owner.access = api("POST", "/auth/refresh")["accessToken"]
+api("POST", "/auth/refresh", cookie=old, expect=401)
+api("POST", "/auth/logout", expect=204)
+api("POST", "/auth/refresh", expect=401)
+owner.access = api("POST", "/auth/login", dict(email=owner.email, password=owner.password))["accessToken"]
+assert api("GET", "/user")["id"] == owner.uid
+assert api("PUT", "/user", dict(name="New name"))["name"] == "New name"
+extra = api("POST", "/user", dict(name="Example", email=secrets.token_hex(8)+"@example.test",
+                                   password=owner.password, orgName="Example"))
+assert extra["organizationSlug"]
+assert len(api("GET", "/orgs")) == 1
+org = "/orgs/" + str(api("POST", "/orgs", dict(name="Example team"))["id"])
+assert api("GET", org)["slug"].startswith("example-team")
+api("PUT", org, dict(name="Project team"))
+other("GET", org, expect=403)
+
+for action in ["revoke", "decline", "accept"]:
+    invite = api("POST", org + "/invites", dict(email=guest.email))
+    assert api("GET", org + "/invites")[0]["token"] is None
+    token = other("GET", "/me/invites")[0]["token"]
+    assert token == invite["token"]
+    if action == "revoke":
+        api("POST", f"/invites/{invite['id']}/revoke")
+    else:
+        api("POST", f"/invites/{token}/{action}", expect=403)
+        other("POST", f"/invites/{token}/{action}")
+assert len(api("GET", org + "/members")) == 2
+assert other("GET", "/notifications/unread-count") == 3
+page = other("GET", "/notifications?size=2&unreadOnly=true")
+assert page["totalPages"] == 2 and page["content"][0]["actionPayload"]["inviteToken"] == token
+other("PATCH", f"/notifications/{page['content'][0]['id']}/read")
+other("PATCH", "/notifications/read-all")
+assert other("GET", "/notifications/unread-count") == 0
+
+projects = org + "/projects"
+other("POST", projects, dict(name="Invalid"), 403)
+project = api("POST", projects, dict(name="Launch"))
+p = projects + "/" + str(project["id"])
+assert api("GET", projects) == [project]
+assert api("GET", p) == project
+api("PUT", p, dict(name="Launch 2"))
+other("GET", p, expect=403)
+api("POST", p + "/members", dict(userId=guest.uid))
+assert len(api("GET", p + "/members")) == 2
+api("DELETE", p + f"/members/{owner.uid}", expect=409)
+board = other("GET", p + "/board")
+columns = api("GET", p + "/columns")
+assert len(columns) == 4 and columns[0]["boardId"] == board["id"]
+todo, done = columns[0]["id"], columns[-1]["id"]
+column = api("POST", p + "/columns", dict(name="Extra"))
+col = p + f"/columns/{column['id']}"
+api("PUT", col, dict(orderIndex=7, name="Archive"))
+api("DELETE", col)
+label = api("POST", p + "/labels", dict(name="Bug", color="#abc"))
+label_path = p + f"/labels/{label['id']}"
+api("PUT", label_path, dict(color="#abcdef"))
+assert api("GET", p + "/labels")[0]["color"] == "#abcdef"
+assert api("GET", p + "/sprints/active") is None
+sprint = api("POST", p + "/sprints", dict(name="Sprint 1", startDate="2026-05-01"))
+sp = p + f"/sprints/{sprint['id']}"
+api("PUT", sp, dict(status="ACTIVE", endDate="2026-05-14"))
+assert api("GET", p + "/sprints/active")["startDate"] == "2026-05-01"
+issues = p + "/issues"
+item = api("POST", issues, dict(title="Fix bug", columnId=todo, storyPoints=5,
+                               labelIds=[label["id"]], sprintId=sprint["id"], dueDate="2026-05-11"))
+i = issues + "/" + str(item["id"])
+assert item["labels"][0]["name"] == "Bug" and item["dueDate"] == "2026-05-11"
+api("PUT", i, dict(title="Rollback test", labelIds=[999999999]), 404)
+assert api("GET", i)["title"] == "Fix bug"
+api("PUT", i, dict(assigneeId=guest.uid, priority="HIGH"))
+api("PATCH", i + "/move", dict(columnId=done, status="DONE"))
+assert api("GET", sp)["pointsDone"] == 5
+assert api("GET", issues + "?status=DONE")[0]["id"] == item["id"]
+second = api("POST", issues, dict(title="Second issue", columnId=todo))
+api("PATCH", issues + f"/{second['id']}/move", dict(columnId=done, afterIssueId=item["id"]))
+assert api("GET", issues + f"?columnId={done}")[0]["id"] == second["id"]
+task = api("POST", i + "/subtasks", dict(title="Test checklist"))
+sub = i + f"/subtasks/{task['id']}"
+api("PUT", sub, dict(done=True))
+assert api("GET", i + "/subtasks")[0]["done"]
+api("DELETE", sub)
+comment = other("POST", i + "/comments", dict(body="Ready to ship"))
+c = i + f"/comments/{comment['id']}"
+assert api("GET", c) == api("GET", i + "/comments")[0]
+assert api("GET", "/notifications")["content"][0]["type"] == "ISSUE_COMMENTED"
+assert api("GET", p + "/activity?limit=1")[0]["type"] == "ISSUE_COMMENTED"
+api("DELETE", c, expect=403)
+other("DELETE", c)
+s2 = api("POST", p + "/sprints", dict(name="Sprint 2"))
+api("PUT", p + f"/sprints/{s2['id']}", dict(status="ACTIVE"))
+assert api("GET", p + "/sprints")[1]["status"] == "COMPLETED"
+api("DELETE", sp)
+api("DELETE", label_path)
+updated = api("PUT", i, dict(clearStoryPoints=True, clearDueDate=True))
+assert updated["labels"] == [] and updated["storyPoints"] is updated["sprintId"] is updated["dueDate"] is None
+api("DELETE", p + f"/members/{guest.uid}")
+other("GET", i, expect=403)
+api("DELETE", p)
+api("DELETE", org)
+other("DELETE", guest.org)
+other("DELETE", "/user", expect=204)
+
+paths = api("GET", "/v3/api-docs")["paths"]
+for path, methods in paths.items():
+    for method in methods:
+        pattern = re.sub(r"\{[^}]+\}", "[^/]+", path)
+        assert any(m == method and re.fullmatch(pattern, url) for m, url in visited), (method, path)
+print(f"Passed all {sum(map(len, paths.values()))} documented operations and negative checks.")

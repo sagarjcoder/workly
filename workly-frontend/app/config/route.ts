@@ -14,13 +14,13 @@ export const dynamic = "force-dynamic";
  * Resolution order:
  *   1. API_BASE_URL              — runtime, server-only (preferred for deploys)
  *   2. NEXT_PUBLIC_API_BASE_URL  — build-time fallback (legacy / Vercel git deploys)
- *   3. http://localhost:8080     — local dev default
+ *   3. Same origin in production, localhost in development
  */
 export async function GET() {
   const apiBaseUrl =
     process.env.API_BASE_URL ||
     process.env.NEXT_PUBLIC_API_BASE_URL ||
-    "http://localhost:8080";
+    (process.env.NODE_ENV === "development" ? "http://localhost:8080" : "");
 
   return NextResponse.json({ apiBaseUrl });
 }

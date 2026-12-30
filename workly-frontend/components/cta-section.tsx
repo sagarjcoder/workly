@@ -24,7 +24,7 @@ export function CtaSection() {
                 <ArrowRight className="ml-2 h-4 w-4" />
               </Button>
             </Link>
-            <Link href="#">
+            <Link href="https://github.com/sagarjcoder/workly">
               <Button
                 size="lg"
                 variant="outline"

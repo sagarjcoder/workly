@@ -8,7 +8,6 @@ import { motion } from "framer-motion";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Checkbox } from "@/components/ui/checkbox";
 import { Eye, EyeOff, Loader2, Check } from "lucide-react";
 import { useAuth } from "@/lib/auth";
 import { useToast } from "@/hooks/use-toast";
@@ -33,7 +32,6 @@ export default function RegisterPage() {
     password: "",
     company: "",
   });
-  const [agreedToTerms, setAgreedToTerms] = useState(false);
   const [error, setError] = useState("");
 
   useEffect(() => {
@@ -44,7 +42,6 @@ export default function RegisterPage() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!agreedToTerms) return;
     setIsLoading(true);
     setError("");
 
@@ -292,32 +289,9 @@ export default function RegisterPage() {
             <motion.div
               initial={{ opacity: 0, y: 10 }}
               animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: 0.6, duration: 0.4 }}
-              className="flex items-start space-x-2"
-            >
-              <Checkbox
-                id="terms"
-                checked={agreedToTerms}
-                onCheckedChange={(checked) => setAgreedToTerms(checked as boolean)}
-              />
-              <Label htmlFor="terms" className="text-sm font-normal leading-relaxed text-muted-foreground">
-                I agree to the{" "}
-                <Link href="#" className="font-medium text-foreground transition-colors hover:underline">
-                  Terms of Service
-                </Link>{" "}
-                and{" "}
-                <Link href="#" className="font-medium text-foreground transition-colors hover:underline">
-                  Privacy Policy
-                </Link>
-              </Label>
-            </motion.div>
-
-            <motion.div
-              initial={{ opacity: 0, y: 10 }}
-              animate={{ opacity: 1, y: 0 }}
               transition={{ delay: 0.65, duration: 0.4 }}
             >
-              <Button type="submit" className="h-11 w-full transition-transform duration-200 active:scale-[0.98]" disabled={isLoading || !agreedToTerms}>
+              <Button type="submit" className="h-11 w-full transition-transform duration-200 active:scale-[0.98]" disabled={isLoading}>
                 {isLoading ? (
                   <>
                     <Loader2 className="mr-2 h-4 w-4 animate-spin" />
@@ -337,14 +311,7 @@ export default function RegisterPage() {
           transition={{ delay: 0.8, duration: 0.4 }}
           className="text-center text-xs text-muted-foreground lg:text-left"
         >
-          Protected by reCAPTCHA and subject to the Workly{" "}
-          <Link href="#" className="underline transition-colors hover:text-foreground">
-            Privacy Policy
-          </Link>{" "}
-          and{" "}
-          <Link href="#" className="underline transition-colors hover:text-foreground">
-            Terms of Service
-          </Link>
+          Your account and project data are stored on this Workly server.
         </motion.p>
       </motion.div>
     </div>

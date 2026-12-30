@@ -19,7 +19,7 @@ export function Navbar() {
             <span className="text-xl font-bold tracking-tight text-foreground">Workly</span>
           </Link>
           <div className="hidden items-center gap-6 md:flex">
-            <Link href="#features" className="text-sm font-medium text-muted-foreground transition-colors hover:text-foreground">
+            <Link href="/#features" className="text-sm font-medium text-muted-foreground transition-colors hover:text-foreground">
               Features
             </Link>
             <Link href="/docs" className="text-sm font-medium text-muted-foreground transition-colors hover:text-foreground">
@@ -55,7 +55,7 @@ export function Navbar() {
       {mobileMenuOpen && (
         <div className="border-t border-border bg-background md:hidden">
           <div className="space-y-1 px-4 py-4">
-            <Link href="#features" className="block py-2 text-sm font-medium text-muted-foreground hover:text-foreground">
+            <Link href="/#features" className="block py-2 text-sm font-medium text-muted-foreground hover:text-foreground">
               Features
             </Link>
             <Link href="/docs" className="block py-2 text-sm font-medium text-muted-foreground hover:text-foreground">

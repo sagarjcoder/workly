@@ -1,0 +1,7 @@
+*
+!go.mod
+!go.sum
+!*.go
+!schema.sql
+!openapi.json
+*_test.go
