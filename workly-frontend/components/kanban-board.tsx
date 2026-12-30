@@ -51,7 +51,8 @@ import {
 } from "@/hooks/use-queries";
 import { IssueDetailPanel } from "@/components/app-shell/issue-detail-modal";
 import { useQueryClient } from "@tanstack/react-query";
-import type { IssueResponse, Priority, MoveIssueRequest, IssueStatus } from "@/lib/types";
+import { statusForColumn } from "@/components/workly/primitives";
+import type { IssueResponse, Priority, MoveIssueRequest } from "@/lib/types";
 import {
   PriorityGlyph,
   PRIORITY_META,
@@ -163,6 +164,7 @@ export function KanbanBoard({ orgId, projectId }: KanbanBoardProps) {
   const [newColumnName, setNewColumnName] = useState("");
   const [draggingIssue, setDraggingIssue] = useState<IssueResponse | null>(null);
   const [dragOverColumn, setDragOverColumn] = useState<number | null>(null);
+  const searchRef = React.useRef<HTMLInputElement>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [priFilter, setPriFilter] = useState<Priority | null>(null);
   const [selectedIssueId, setSelectedIssueId] = useState<number | null>(null);
@@ -170,6 +172,7 @@ export function KanbanBoard({ orgId, projectId }: KanbanBoardProps) {
   const memberName = (userId: number | null) =>
     userId != null ? projectMembers.find((m) => m.userId === userId)?.userName ?? null : null;
 
+  const columnInUse = allIssues.some((issue) => issue.columnId === columnToDelete);
   const sortedColumns = [...columns].sort((a, b) => a.orderIndex - b.orderIndex);
 
   const getIssuesByColumn = (columnId: number) =>
@@ -180,13 +183,11 @@ export function KanbanBoard({ orgId, projectId }: KanbanBoardProps) {
       .sort((a, b) => a.orderIndex - b.orderIndex);
 
   // sprint points meter
-  const totalPts = allIssues.reduce((s, i) => s + (i.storyPoints ?? 0), 0);
-  const donePts = allIssues.filter((i) => i.status === "DONE").reduce((s, i) => s + (i.storyPoints ?? 0), 0);
+  const totalPts = activeSprint?.pointsTotal ?? allIssues.reduce((s, i) => s + (i.storyPoints ?? 0), 0);
+  const donePts = activeSprint?.pointsDone ?? allIssues.filter((i) => i.status === "DONE").reduce((s, i) => s + (i.storyPoints ?? 0), 0);
 
-  const columnStatus = useCallback((id: number): IssueStatus | undefined => {
-    const name = columns.find((c) => c.id === id)?.name.toUpperCase().replaceAll(" ", "_");
-    return name && ["TO_DO", "IN_PROGRESS", "IN_REVIEW", "DONE"].includes(name) ? name as IssueStatus : undefined;
-  }, [columns]);
+  const columnStatus = useCallback((id: number) =>
+    statusForColumn(columns.find((c) => c.id === id)?.name), [columns]);
 
   const handleCreateIssue = async (columnId: number) => {
     if (!newIssue.title.trim()) return;
@@ -234,7 +235,7 @@ export function KanbanBoard({ orgId, projectId }: KanbanBoardProps) {
 
   const handleDrop = useCallback(
     async (targetColumnId: number, targetIssue?: IssueResponse) => {
-      if (!draggingIssue || draggingIssue.columnId === targetColumnId) {
+      if (!draggingIssue || draggingIssue.id === targetIssue?.id) {
         setDraggingIssue(null);
         setDragOverColumn(null);
         return;
@@ -273,13 +274,17 @@ export function KanbanBoard({ orgId, projectId }: KanbanBoardProps) {
   return (
     <div className="flex h-full flex-col overflow-hidden">
       {/* filter / toolbar row */}
-      <div className="border-border flex shrink-0 items-center gap-2 border-b px-5 py-2">
-        <Button variant="ghost" size="sm" className="text-text-muted h-8">
-          <Filter className="h-3.5 w-3.5" /> Filter
+      <div className="border-border flex shrink-0 flex-wrap items-center gap-2 border-b px-3 py-2">
+        <Button variant="ghost" size="sm" className="text-text-muted h-8" onClick={() => {
+          setPriFilter(null);
+          setSearchQuery("");
+          searchRef.current?.focus();
+        }}>
+          <Filter className="h-3.5 w-3.5" /> {priFilter || searchQuery ? "Clear filters" : "Filter"}
         </Button>
         <span className="bg-border h-4 w-px" />
         <span className="text-text-faint text-[11.5px] font-semibold">Priority</span>
-        {(["HIGHEST", "HIGH", "MEDIUM"] as Priority[]).map((p) => {
+        {(["HIGHEST", "HIGH", "MEDIUM", "LOW", "LOWEST"] as Priority[]).map((p) => {
           const active = priFilter === p;
           return (
             <button
@@ -323,13 +328,14 @@ export function KanbanBoard({ orgId, projectId }: KanbanBoardProps) {
         <div className="bg-card border-border flex h-8 w-44 items-center gap-1.5 rounded-md border px-2">
           <Search className="text-text-faint h-3.5 w-3.5" />
           <input
+            ref={searchRef}
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder="Filter…"
             className="min-w-0 flex-1 border-none bg-transparent text-[12.5px] outline-none"
           />
         </div>
-        <Button size="sm" className="h-8" onClick={() => setIsCreateColumnOpen(true)}>
+        <Button aria-label="Column" size="sm" className="h-8" onClick={() => setIsCreateColumnOpen(true)}>
           <Plus className="h-3.5 w-3.5" />
           <span className="hidden sm:inline">Column</span>
         </Button>
@@ -372,13 +378,14 @@ export function KanbanBoard({ orgId, projectId }: KanbanBoardProps) {
                 <div className="flex-1" />
                 <button
                   className="text-text-muted hover:bg-hover grid h-[22px] w-[22px] place-items-center rounded-md"
+                  aria-label={`Create issue in ${column.name}`}
                   onClick={() => openCreateIssueDialog(column.id)}
                 >
                   <Plus className="h-3.5 w-3.5" />
                 </button>
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
-                    <button className="text-text-muted hover:bg-hover grid h-[22px] w-[22px] place-items-center rounded-md">
+                    <button aria-label={`Options for ${column.name}`} className="text-text-muted hover:bg-hover grid h-[22px] w-[22px] place-items-center rounded-md">
                       <MoreHorizontal className="h-3.5 w-3.5" />
                     </button>
                   </DropdownMenuTrigger>
@@ -537,15 +544,15 @@ export function KanbanBoard({ orgId, projectId }: KanbanBoardProps) {
           <AlertDialogHeader>
             <AlertDialogTitle>Delete Column</AlertDialogTitle>
             <AlertDialogDescription>
-              Are you sure you want to delete this column? This action cannot be undone.
-              {columnToDelete &&
-                getIssuesByColumn(columnToDelete).length > 0 &&
-                ` There are ${getIssuesByColumn(columnToDelete).length} issue(s) in this column.`}
+              {columnInUse
+                ? "Move all issues out of this column before deleting it."
+                : "Are you sure you want to delete this column? This action cannot be undone."}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel onClick={() => setColumnToDelete(null)}>Cancel</AlertDialogCancel>
             <AlertDialogAction
+              disabled={columnInUse}
               onClick={handleDeleteColumn}
               className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
             >

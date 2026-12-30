@@ -16,7 +16,6 @@ import {
 import { Textarea } from "@/components/ui/textarea";
 import {
   useIssues,
-  useProjectMembers,
   useActiveSprint,
   useSprints,
   useCreateSprint,
@@ -79,7 +78,6 @@ function relativeTime(iso: string): string {
 
 export function ProjectSummary({ orgId, projectId }: { orgId: number; projectId: number }) {
   const { data: issues = [] } = useIssues(orgId, projectId);
-  const { data: members = [] } = useProjectMembers(orgId, projectId);
   const { data: activeSprint } = useActiveSprint(orgId, projectId);
   const { data: sprints = [] } = useSprints(orgId, projectId);
   const { data: labels = [] } = useLabels(orgId, projectId);
@@ -94,9 +92,6 @@ export function ProjectSummary({ orgId, projectId }: { orgId: number; projectId:
   const [newSprint, setNewSprint] = useState({ name: "", goal: "", startDate: "", endDate: "" });
   const [newLabel, setNewLabel] = useState({ name: "", color: LABEL_COLORS[0] });
 
-  const memberName = (userId: number | null) =>
-    userId != null ? members.find((m) => m.userId === userId)?.userName ?? null : null;
-
   // status distribution
   const dist = STATUS_ORDER.map((s) => ({
     key: s,
@@ -108,9 +103,9 @@ export function ProjectSummary({ orgId, projectId }: { orgId: number; projectId:
 
   const sprintPct = activeSprint && activeSprint.pointsTotal ? activeSprint.pointsDone / activeSprint.pointsTotal : 0;
 
-  const handleCreateSprint = async () => {
+  const handleCreateSprint = () => {
     if (!newSprint.name.trim()) return;
-    await createSprint.mutateAsync({
+    createSprint.mutate({
       orgId,
       projectId,
       data: {
@@ -119,15 +114,21 @@ export function ProjectSummary({ orgId, projectId }: { orgId: number; projectId:
         startDate: newSprint.startDate || undefined,
         endDate: newSprint.endDate || undefined,
       },
+    }, {
+      onSuccess: () => {
+        setSprintDialog(false);
+        setNewSprint({ name: "", goal: "", startDate: "", endDate: "" });
+      },
     });
-    setSprintDialog(false);
-    setNewSprint({ name: "", goal: "", startDate: "", endDate: "" });
   };
 
-  const handleAddLabel = async () => {
+  const handleAddLabel = () => {
     if (!newLabel.name.trim()) return;
-    await createLabel.mutateAsync({ orgId, projectId, name: newLabel.name.trim(), color: newLabel.color });
-    setNewLabel({ name: "", color: LABEL_COLORS[0] });
+    createLabel.mutate({ orgId, projectId, name: newLabel.name.trim(), color: newLabel.color }, {
+      onSuccess: () => {
+        setNewLabel({ name: "", color: LABEL_COLORS[0] });
+      },
+    });
   };
 
   return (

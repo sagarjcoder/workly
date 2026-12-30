@@ -1,12 +1,13 @@
 "use client";
 
+import { useState } from "react";
 import { formatDistanceToNow, format } from "date-fns";
 import { useRouter } from "next/navigation";
 import { Bell, CheckCircle2 } from "lucide-react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { useNotifications, useMarkAllNotificationsRead } from "@/hooks/use-queries";
+import { useNotifications, useMarkNotificationRead, useMarkAllNotificationsRead } from "@/hooks/use-queries";
 import { useAuth } from "@/lib/auth";
 
 interface NotificationsModalProps {
@@ -17,17 +18,19 @@ interface NotificationsModalProps {
 export function NotificationsModal({ open, onOpenChange }: NotificationsModalProps) {
   const { isAuthenticated } = useAuth();
   const router = useRouter();
-  const { data, isLoading, isError } = useNotifications(open && isAuthenticated, 0, 5, false);
+  const [page, setPage] = useState(0);
+  const markRead = useMarkNotificationRead();
+  const { data, isLoading, isError } = useNotifications(open && isAuthenticated, page, 5, false);
   const markAllReadMutation = useMarkAllNotificationsRead();
 
-  const handleMarkAllRead = async () => {
-    await markAllReadMutation.mutateAsync();
+  const handleMarkAllRead = () => {
+    markAllReadMutation.mutate();
   };
 
   const notifications = data?.content ?? [];
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={(value) => { setPage(0); onOpenChange(value); }}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
@@ -73,6 +76,7 @@ export function NotificationsModal({ open, onOpenChange }: NotificationsModalPro
                   key={n.id}
                   type="button"
                   onClick={() => {
+                    if (!n.read) markRead.mutate(n.id);
                     if (!n.actionPayload) return;
                     try {
                       const payload = typeof n.actionPayload === "string"
@@ -81,6 +85,7 @@ export function NotificationsModal({ open, onOpenChange }: NotificationsModalPro
                       const target = payload.acceptUrl || payload.issueUrl ||
                         (payload.inviteToken && `/invite/${payload.inviteToken}`);
                       if (typeof target === "string" && /^\/(invite|app)\//.test(target)) {
+                        setPage(0);
                         onOpenChange(false);
                         router.push(target);
                       }
@@ -123,6 +128,13 @@ export function NotificationsModal({ open, onOpenChange }: NotificationsModalPro
                 </button>
               ))}
           </div>
+          {data && data.totalPages > 1 && (
+            <div className="flex items-center justify-between text-sm">
+              <Button variant="outline" size="sm" disabled={!page} onClick={() => setPage(page - 1)}>Previous</Button>
+              {page + 1} / {data.totalPages}
+              <Button variant="outline" size="sm" disabled={page + 1 >= data.totalPages} onClick={() => setPage(page + 1)}>Next</Button>
+            </div>
+          )}
         </div>
       </DialogContent>
     </Dialog>

@@ -1,7 +1,8 @@
 "use client";
 
 import React from "react";
-import { useState, useEffect } from "react";
+import { useInviteReturn } from "@/hooks/use-invite-return";
+import { Suspense, useState, useEffect } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { motion } from "framer-motion";
@@ -14,17 +15,23 @@ import { useAuth } from "@/lib/auth";
 import { useToast } from "@/hooks/use-toast";
 
 export default function LoginPage() {
+  return <Suspense><Form /></Suspense>;
+}
+
+function Form() {
+  const invite = useInviteReturn();
   const router = useRouter();
   const { login, isAuthenticated, isLoading: authLoading } = useAuth();
   const { toast } = useToast();
 
+  const [remember, setRemember] = useState(true);
   const [showPassword, setShowPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
 
-  const redirectUrl = "/app/orgs";
+  const redirectUrl = invite ?? "/app/orgs";
 
   useEffect(() => {
     if (!authLoading && isAuthenticated) {
@@ -38,7 +45,7 @@ export default function LoginPage() {
     setError("");
 
     try {
-      await login(email, password);
+      await login(email, password, remember);
       toast({ title: "Welcome back!", description: "You have successfully logged in." });
       router.push(redirectUrl);
     } catch (err) {
@@ -120,12 +127,6 @@ export default function LoginPage() {
             >
               <div className="flex items-center justify-between">
                 <Label htmlFor="password">Password</Label>
-                <Link
-                  href="/forgot-password"
-                  className="text-sm font-medium text-muted-foreground transition-colors hover:text-foreground"
-                >
-                  Forgot password?
-                </Link>
               </div>
               <div className="relative">
                 <Input
@@ -160,9 +161,9 @@ export default function LoginPage() {
               transition={{ delay: 0.6, duration: 0.4 }}
               className="flex items-center space-x-2"
             >
-              <Checkbox id="remember" />
+              <Checkbox id="remember" checked={remember} onCheckedChange={(value) => setRemember(value === true)} />
               <Label htmlFor="remember" className="text-sm font-normal text-muted-foreground">
-                Remember me for 30 days
+                Keep me signed in on this device
               </Label>
             </motion.div>
 
@@ -191,7 +192,7 @@ export default function LoginPage() {
             className="mt-8 text-center text-sm text-muted-foreground"
           >
             Don&apos;t have an account?{" "}
-            <Link href="/register" className="font-semibold text-foreground transition-colors hover:underline">
+            <Link href={invite ? `/register?redirect=${encodeURIComponent(invite)}` : "/register"} className="font-semibold text-foreground transition-colors hover:underline">
               Sign up for free
             </Link>
           </motion.p>

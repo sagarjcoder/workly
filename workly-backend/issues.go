@@ -28,6 +28,9 @@ func (r *request) issues() any {
 	if raw := query.Get("columnId"); raw != "" {
 		id := parseID(raw)
 		r.column(id)
+		if s := query.Get("status"); s != "" {
+			return r.rows(issueQuery+"AND i.column_id=$2 AND i.status=$3 ORDER BY i.order_index,i.id", r.project, id, status(s))
+		}
 		return r.rows(issueQuery+"AND i.column_id=$2 ORDER BY i.order_index,i.id", r.project, id)
 	}
 	if s := query.Get("status"); s != "" {

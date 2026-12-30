@@ -1,6 +1,6 @@
 "use client";
 
-import { Search, ChevronRight, Bell } from "lucide-react";
+import { Menu, Search, ChevronRight, Bell } from "lucide-react";
 import {
   Breadcrumb,
   BreadcrumbLink,
@@ -13,6 +13,9 @@ import { useState } from "react";
 import { NotificationsModal } from "./notifications-modal";
 import { ThemeToggle } from "./theme-toggle";
 import { useUnreadNotificationCount } from "@/hooks/use-queries";
+import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
+import { AppSidebar } from "./app-sidebar";
+import { useRouter } from "next/navigation";
 import { useAuth } from "@/lib/auth";
 
 interface AppTopbarProps {
@@ -20,6 +23,8 @@ interface AppTopbarProps {
 }
 
 export function AppTopbar({ breadcrumbs = [] }: AppTopbarProps) {
+  const router = useRouter();
+  const [navigationOpen, setNavigationOpen] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const { isAuthenticated } = useAuth();
   const { data: unreadCount } = useUnreadNotificationCount(isAuthenticated);
@@ -27,6 +32,21 @@ export function AppTopbar({ breadcrumbs = [] }: AppTopbarProps) {
   return (
     <>
       <header className="border-border bg-background flex h-[52px] shrink-0 items-center gap-3 border-b px-4">
+        <Sheet open={navigationOpen} onOpenChange={setNavigationOpen}>
+          <SheetTrigger asChild>
+            <button aria-label="Open navigation" className="md:hidden"><Menu size={20} /></button>
+          </SheetTrigger>
+          <SheetContent side="left" className="w-[245px] p-0" onClick={(e) => {
+            if ((e.target as Element).closest("a")) setNavigationOpen(false);
+          }}>
+            <SheetTitle className="sr-only">Navigation</SheetTitle>
+            <AppSidebar
+              onNavigate={() => setNavigationOpen(false)}
+              onOrgChange={(id) => { setNavigationOpen(false); router.push(`/app/orgs/${id}`); }}
+              onCreateOrg={() => { setNavigationOpen(false); router.push("/app/orgs?create=true"); }}
+            />
+          </SheetContent>
+        </Sheet>
         {breadcrumbs.length > 0 && (
           <Breadcrumb className="hidden md:flex">
             <BreadcrumbList>
@@ -58,12 +78,12 @@ export function AppTopbar({ breadcrumbs = [] }: AppTopbarProps) {
               const ev = new KeyboardEvent("keydown", { key: "k", metaKey: true });
               window.dispatchEvent(ev);
             }}
-            className="bg-card text-text-faint hover:border-border-strong flex h-9 w-56 items-center gap-2 rounded-md border px-2.5 text-[12.5px] transition-colors"
+            className="bg-card text-text-faint hover:border-border-strong flex h-9 w-9 sm:w-56 items-center gap-2 rounded-md border px-2.5 text-[12.5px] transition-colors"
             aria-label="Search"
           >
             <Search className="h-3.5 w-3.5" />
-            <span className="flex-1 text-left">Search or jump to…</span>
-            <span className="bg-surface-3 text-text-muted border-border rounded border px-1.5 font-mono text-[10px] font-semibold">
+            <span className="hidden sm:block flex-1 text-left">Search or jump to…</span>
+            <span className="hidden sm:block bg-surface-3 text-text-muted border-border rounded border px-1.5 font-mono text-[10px] font-semibold">
               ⌘K
             </span>
           </button>

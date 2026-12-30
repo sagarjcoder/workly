@@ -2,13 +2,13 @@
 
 import { use, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Building2, CheckCircle2, XCircle } from "lucide-react";
+import { Building2, CheckCircle2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Badge } from "@/components/ui/badge";
+import Link from "next/link";
 import { useAuth } from "@/lib/auth";
-import { useAcceptInvite, useDeclineInvite } from "@/hooks/use-queries";
+import { useMyInvites, useAcceptInvite, useDeclineInvite } from "@/hooks/use-queries";
 
 export default function InvitePage({ params }: { params: Promise<{ token: string }> }) {
   const { token } = use(params);
@@ -16,6 +16,8 @@ export default function InvitePage({ params }: { params: Promise<{ token: string
   const { isAuthenticated, isLoading: authLoading } = useAuth();
   const [error, setError] = useState<string | null>(null);
 
+  const { data: invites, isLoading } = useMyInvites(isAuthenticated);
+  const invite = invites?.find((item) => item.token === token);
   const acceptInvite = useAcceptInvite();
   const declineInvite = useDeclineInvite();
 
@@ -46,7 +48,7 @@ export default function InvitePage({ params }: { params: Promise<{ token: string
     }
   };
 
-  if (authLoading) {
+  if (authLoading || isLoading) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-background p-4">
         <Card className="w-full max-w-md">
@@ -72,6 +74,16 @@ export default function InvitePage({ params }: { params: Promise<{ token: string
     return null;
   }
 
+  if (invite?.status !== "PENDING") {
+    return (
+      <main className="mx-auto max-w-md space-y-4 p-8">
+        <h1 className="text-xl font-semibold">{invite ? invite.orgName : "Invitation unavailable"}</h1>
+        <p>{invite ? `This invitation is ${invite.status.toLowerCase()}.` : "Check that you signed in with the invited email address."}</p>
+        <Link href="/app/invites" className="underline">View my invitations</Link>
+      </main>
+    );
+  }
+
   return (
     <div className="flex min-h-screen items-center justify-center bg-background p-4">
       <Card className="w-full max-w-md">
@@ -81,7 +93,7 @@ export default function InvitePage({ params }: { params: Promise<{ token: string
           </div>
           <CardTitle className="mt-4">You&apos;ve been invited</CardTitle>
           <CardDescription>
-            You have been invited to join an organization
+            Join {invite.orgName} as {invite.invitedRole.toLowerCase()}
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
@@ -92,7 +104,7 @@ export default function InvitePage({ params }: { params: Promise<{ token: string
           )}
           <div className="rounded-lg border border-border bg-muted/30 p-4 text-center">
             <p className="text-sm text-muted-foreground">
-              Accept this invitation to join the organization and start collaborating.
+              This invitation expires on {new Date(invite.expiresAt).toLocaleDateString()}.
             </p>
           </div>
         </CardContent>

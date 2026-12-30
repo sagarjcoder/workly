@@ -18,7 +18,7 @@ interface AuthContextType {
   userId: number | null;
   isLoading: boolean;
   isAuthenticated: boolean;
-  login: (email: string, password: string) => Promise<void>;
+  login: (email: string, password: string, remember?: boolean) => Promise<void>;
   register: (name: string, email: string, password: string, organizationName: string) => Promise<{ organizationId: number }>;
   logout: () => Promise<void>;
   refreshUser: () => Promise<void>;
@@ -71,10 +71,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     initAuth();
   }, [refreshUser]);
 
-  const login = async (email: string, password: string) => {
-    const response = await authApi.login(email, password);
+  const login = async (email: string, password: string, remember = true) => {
+    const response = await authApi.login(email, password, remember);
     queryClient.clear();
-    setAccessToken(response.accessToken);
+    setAccessToken(response.accessToken, remember);
     setUserId(response.userId);
     await refreshUser();
   };

@@ -23,9 +23,9 @@ function KanbanBoardContent({ orgId, projectId }: { orgId: string; projectId: st
           { label: "Board" },
         ]}
       />
-      <div className="flex min-h-0 flex-1 flex-col">
+      <main className="flex min-h-0 flex-1 flex-col">
         <KanbanBoard orgId={orgIdNum} projectId={projectIdNum} />
-      </div>
+      </main>
     </>
   );
 }

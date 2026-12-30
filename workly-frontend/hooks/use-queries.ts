@@ -100,6 +100,7 @@ export function useOrgMembers(orgId: number | null) {
 export function useMyInvites(enabled = true) {
   return useQuery({
     queryKey: ["my-invites"],
+    staleTime: 0,
     queryFn: () => inviteApi.myInvites(),
     enabled,
   });
@@ -122,7 +123,7 @@ export function useCreateInvite() {
       inviteApi.create(orgId, email, role),
     onSuccess: (_, { orgId }) => {
       queryClient.invalidateQueries({ queryKey: ["invites", orgId] });
-      toast({ title: "Invite sent", description: "An invitation email has been sent." });
+      toast({ title: "Invitation created", description: "Share the link with your teammate." });
     },
     onError: (error: Error) => {
       toast({ title: "Error", description: error.message, variant: "destructive" });
@@ -135,7 +136,7 @@ export function useRevokeInvite() {
   const { toast } = useToast();
 
   return useMutation({
-    mutationFn: ({ inviteId, orgId }: { inviteId: number; orgId: number }) => inviteApi.revoke(inviteId),
+    mutationFn: ({ inviteId }: { inviteId: number; orgId: number }) => inviteApi.revoke(inviteId),
     onSuccess: (_, { orgId }) => {
       queryClient.invalidateQueries({ queryKey: ["invites", orgId] });
       toast({ title: "Invite revoked" });
@@ -155,6 +156,7 @@ export function useAcceptInvite() {
     mutationFn: (token: string) => inviteApi.accept(token),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["my-invites"] });
+      queryClient.invalidateQueries({ queryKey: ["organizations"] });
       toast({ title: "Invite accepted", description: "You have joined the organization." });
     },
     onError: (error: Error) => {
@@ -281,6 +283,8 @@ export function useRemoveProjectMember() {
       projectApi.removeMember(orgId, projectId, userId),
     onSuccess: (_, { orgId, projectId }) => {
       queryClient.invalidateQueries({ queryKey: ["projectMembers", orgId, projectId] });
+      queryClient.invalidateQueries({ queryKey: ["issues", orgId, projectId] });
+      queryClient.invalidateQueries({ queryKey: ["issue", orgId, projectId] });
       toast({ title: "Member removed" });
     },
     onError: (error: Error) => {
@@ -392,6 +396,8 @@ export function useCreateIssue() {
     }) => issueApi.create(orgId, projectId, data),
     onSuccess: (_, { orgId, projectId }) => {
       queryClient.invalidateQueries({ queryKey: ["issues", orgId, projectId] });
+      queryClient.invalidateQueries({ queryKey: ["activity", orgId, projectId] });
+      queryClient.invalidateQueries({ queryKey: ["sprints", orgId, projectId] });
       toast({ title: "Issue created" });
     },
     onError: (error: Error) => {
@@ -419,6 +425,8 @@ export function useUpdateIssue() {
     onSuccess: (_, { orgId, projectId, issueId }) => {
       queryClient.invalidateQueries({ queryKey: ["issue", orgId, projectId, issueId] });
       queryClient.invalidateQueries({ queryKey: ["issues", orgId, projectId] });
+      queryClient.invalidateQueries({ queryKey: ["activity", orgId, projectId] });
+      queryClient.invalidateQueries({ queryKey: ["sprints", orgId, projectId] });
       toast({ title: "Issue updated" });
     },
     onError: (error: Error) => {
@@ -445,6 +453,8 @@ export function useMoveIssue() {
     onSuccess: (_, { orgId, projectId, issueId }) => {
       queryClient.invalidateQueries({ queryKey: ["issue", orgId, projectId, issueId] });
       queryClient.invalidateQueries({ queryKey: ["issues", orgId, projectId] });
+      queryClient.invalidateQueries({ queryKey: ["activity", orgId, projectId] });
+      queryClient.invalidateQueries({ queryKey: ["sprints", orgId, projectId] });
     },
   });
 }
@@ -482,6 +492,7 @@ export function useAddIssueComment() {
       queryClient.invalidateQueries({
         queryKey: ["issueComments", orgId, projectId, issueId],
       });
+      queryClient.invalidateQueries({ queryKey: ["activity", orgId, projectId] });
       toast({ title: "Comment added" });
     },
     onError: (error: Error) => {
@@ -531,6 +542,7 @@ export function useNotifications(enabled: boolean, page = 0, size = 5, unreadOnl
   return useQuery({
     queryKey: ["notifications", { page, size, unreadOnly }],
     queryFn: () => notificationApi.list(page, size, unreadOnly),
+    staleTime: 0,
     enabled,
   });
 }
@@ -541,6 +553,14 @@ export function useUnreadNotificationCount(enabled: boolean) {
     queryFn: () => notificationApi.unreadCount(),
     enabled,
     refetchInterval: 60_000, // keep reasonably fresh
+  });
+}
+
+export function useMarkNotificationRead() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: notificationApi.markAsRead,
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["notifications"] }),
   });
 }
 
@@ -590,6 +610,7 @@ export function useDeleteLabel() {
     onSuccess: (_, { orgId, projectId }) => {
       queryClient.invalidateQueries({ queryKey: ["labels", orgId, projectId] });
       queryClient.invalidateQueries({ queryKey: ["issues", orgId, projectId] });
+      queryClient.invalidateQueries({ queryKey: ["issue", orgId, projectId] });
       toast({ title: "Label deleted" });
     },
     onError: (error: Error) => {

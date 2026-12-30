@@ -1,6 +1,8 @@
 "use client";
 
-import React, { use, useState, useEffect } from "react";
+import { useOrgAccess } from "@/hooks/use-org-access";
+
+import React, { use, useState } from "react";
 import { useRouter } from "next/navigation";
 import { motion } from "framer-motion";
 import { Building2, Trash2 } from "lucide-react";
@@ -32,28 +34,26 @@ export default function OrgSettingsPage({
   const orgId = Number(resolvedParams.orgId);
   const router = useRouter();
 
+  const { canManage, isOwner } = useOrgAccess(orgId);
   const { data: org, isLoading } = useOrganization(orgId);
   const updateOrg = useUpdateOrganization();
   const deleteOrg = useDeleteOrganization();
 
-  const [name, setName] = useState("");
+  const [draft, setName] = useState<string>();
+  const name = draft ?? org?.name ?? "";
 
-  useEffect(() => {
-    if (org) {
-      setName(org.name);
-    }
-  }, [org]);
-
-
-  const handleSave = async () => {
+  const handleSave = () => {
     if (!name.trim()) return;
-    await updateOrg.mutateAsync({ orgId, data: { name } });
+    updateOrg.mutate({ orgId, data: { name } });
   };
 
 
-  const handleDelete = async () => {
-    await deleteOrg.mutateAsync(orgId);
-    router.push("/app/orgs");
+  const handleDelete = () => {
+    deleteOrg.mutate(orgId, {
+      onSuccess: () => {
+        router.push("/app/orgs");
+      },
+    });
   };
 
   if (isLoading) {
@@ -101,6 +101,7 @@ export default function OrgSettingsPage({
                 <Label htmlFor="name">Organization Name</Label>
                 <Input
                   id="name"
+                  disabled={!canManage}
                   value={name}
                   onChange={(e) => setName(e.target.value)}
                   placeholder="My Organization"
@@ -113,15 +114,15 @@ export default function OrgSettingsPage({
                   The slug is auto-generated and cannot be changed.
                 </p>
               </div>
-              <Button onClick={handleSave} disabled={updateOrg.isPending || !name.trim()}>
+              {canManage && <Button onClick={handleSave} disabled={updateOrg.isPending || !name.trim()}>
                 {updateOrg.isPending ? "Saving..." : "Save Changes"}
-              </Button>
+              </Button>}
             </CardContent>
           </Card>
 
 
           {/* Danger Zone */}
-          <Card className="border-destructive/50">
+          {isOwner && <Card className="border-destructive/50">
             <CardHeader>
               <div className="flex items-center gap-2">
                 <Trash2 className="h-5 w-5 text-destructive" />
@@ -156,7 +157,7 @@ export default function OrgSettingsPage({
                 </AlertDialogContent>
               </AlertDialog>
             </CardContent>
-          </Card>
+          </Card>}
         </motion.div>
       </main>
     </>

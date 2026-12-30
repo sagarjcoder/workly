@@ -1,7 +1,8 @@
 "use client";
 
 import React from "react";
-import { useState, useEffect } from "react";
+import { useInviteReturn } from "@/hooks/use-invite-return";
+import { Suspense, useState, useEffect } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { motion } from "framer-motion";
@@ -20,6 +21,11 @@ const passwordRequirements = [
 ];
 
 export default function RegisterPage() {
+  return <Suspense><Form /></Suspense>;
+}
+
+function Form() {
+  const invite = useInviteReturn();
   const router = useRouter();
   const { register, isAuthenticated, isLoading: authLoading } = useAuth();
   const { toast } = useToast();
@@ -36,9 +42,9 @@ export default function RegisterPage() {
 
   useEffect(() => {
     if (!authLoading && isAuthenticated) {
-      router.push("/app/orgs");
+      router.replace(invite ?? "/app/orgs");
     }
-  }, [authLoading, isAuthenticated, router]);
+  }, [authLoading, isAuthenticated, router, invite]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -48,7 +54,7 @@ export default function RegisterPage() {
     try {
       const result = await register(formData.name, formData.email, formData.password, formData.company || "My Organization");
       toast({ title: "Welcome to Workly!", description: "Your account has been created." });
-      router.push(`/app/orgs/${result.organizationId}`);
+      router.push(invite ?? `/app/orgs/${result.organizationId}`);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Registration failed. Please try again.");
     } finally {
@@ -148,7 +154,7 @@ export default function RegisterPage() {
           </Link>
           <p className="text-sm text-muted-foreground">
             Already have an account?{" "}
-            <Link href="/login" className="font-semibold text-foreground transition-colors hover:underline">
+            <Link href={invite ? `/login?redirect=${encodeURIComponent(invite)}` : "/login"} className="font-semibold text-foreground transition-colors hover:underline">
               Sign in
             </Link>
           </p>

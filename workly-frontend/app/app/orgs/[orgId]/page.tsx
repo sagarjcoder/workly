@@ -1,5 +1,7 @@
 "use client";
 
+import { useOrgAccess } from "@/hooks/use-org-access";
+
 import { use, useMemo } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -21,7 +23,6 @@ import {
   useOrganization,
   useProjects,
   useOrgMembers,
-  useInvites,
 } from "@/hooks/use-queries";
 import { issueApi } from "@/lib/api";
 import type { IssueResponse, Priority } from "@/lib/types";
@@ -80,9 +81,10 @@ export default function OrgDashboardPage({ params }: { params: Promise<{ orgId: 
   const router = useRouter();
 
   const { data: org, isLoading: orgLoading } = useOrganization(orgIdNum);
+  const { canManage } = useOrgAccess(orgIdNum);
   const { data: projects, isLoading: projectsLoading } = useProjects(orgIdNum);
   const { data: members, isLoading: membersLoading } = useOrgMembers(orgIdNum);
-  const { data: invites, isLoading: invitesLoading } = useInvites(orgIdNum);
+
 
   // Fetch issues per project in parallel to power the real-information widgets.
   const issueQueries = useQueries({
@@ -98,7 +100,7 @@ export default function OrgDashboardPage({ params }: { params: Promise<{ orgId: 
     [issueQueries]
   );
 
-  const isLoading = orgLoading || projectsLoading || membersLoading || invitesLoading;
+  const isLoading = orgLoading || projectsLoading || membersLoading;
 
   if (isLoading) {
     return (
@@ -128,7 +130,7 @@ export default function OrgDashboardPage({ params }: { params: Promise<{ orgId: 
     );
   }
 
-  const pendingInvites = invites?.filter((i) => i.status === "PENDING") ?? [];
+
   const openIssues = allIssues.filter((i) => i.status !== "DONE");
   const inProgress = allIssues.filter((i) => i.status === "IN_PROGRESS" || i.status === "IN_REVIEW");
 
@@ -181,7 +183,7 @@ export default function OrgDashboardPage({ params }: { params: Promise<{ orgId: 
                 Workspace overview
               </h1>
             </div>
-            <div className="flex gap-2">
+            {canManage && <div className="flex gap-2">
               <Button variant="outline" asChild>
                 <Link href={`/app/orgs/${orgId}/invites?create=true`}>
                   <Mail className="mr-1.5 h-3.5 w-3.5" /> Invite
@@ -192,7 +194,7 @@ export default function OrgDashboardPage({ params }: { params: Promise<{ orgId: 
                   <Plus className="mr-1.5 h-3.5 w-3.5" /> New project
                 </Link>
               </Button>
-            </div>
+            </div>}
           </div>
 
           {/* stat tiles */}

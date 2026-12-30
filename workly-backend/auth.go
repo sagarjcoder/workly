@@ -64,7 +64,11 @@ func (r *request) session(id int64, email, token string) object {
 	access, err := jwt.NewWithClaims(jwt.SigningMethodHS256, claims).SignedString(r.key)
 	check(err)
 	r.exec("INSERT INTO refresh_tokens(token,user_id,created_at,expires_at) VALUES($1,$2,now(),$3)", token, id, now.Add(r.refresh))
-	r.setCookie(token, int(r.refresh.Seconds()))
+	age := int(r.refresh.Seconds())
+	if r.URL.Query().Get("remember") == "false" {
+		age = 0 // Make the refresh cookie expire with this browser session.
+	}
+	r.setCookie(token, age)
 	return object{"accessToken": access, "userId": id}
 }
 

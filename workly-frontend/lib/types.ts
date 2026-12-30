@@ -247,6 +247,7 @@ export interface UpdateIssueRequest {
   columnId?: number;
   assigneeId?: number;
   storyPoints?: number;
+  clearAssignee?: boolean;
   clearStoryPoints?: boolean;
   dueDate?: string;
   clearDueDate?: boolean;

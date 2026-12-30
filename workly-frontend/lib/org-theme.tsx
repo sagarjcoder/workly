@@ -1,6 +1,6 @@
 "use client";
 
-import React, { createContext, useContext, useState, useEffect, useCallback } from "react";
+import React, { createContext, useContext, useState, useCallback } from "react";
 
 export type OrgThemeColor = 
   | "slate" 
@@ -72,7 +72,6 @@ export function OrgThemeProvider({ children }: { children: React.ReactNode }) {
 
   const setTheme = useCallback((newTheme: OrgTheme) => {
     setThemeState(newTheme);
-    applyTheme(newTheme);
   }, []);
 
   const saveTheme = useCallback((orgId: number, newTheme: OrgTheme) => {
@@ -107,11 +106,4 @@ export function useOrgTheme() {
     throw new Error("useOrgTheme must be used within an OrgThemeProvider");
   }
   return context;
-}
-
-function applyTheme(_theme: OrgTheme) {
-  // The redesign uses a single fixed orange accent for the whole product
-  // (the per-org accent picker has been retired). The accent now lives in the
-  // global --accent / --primary CSS variables in app/globals.css, so this is a
-  // no-op. Kept so existing imports/state continue to work without changes.
 }

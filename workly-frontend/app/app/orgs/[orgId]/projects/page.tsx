@@ -1,6 +1,8 @@
 "use client";
 
-import { use, useState, useEffect, Suspense } from "react";
+import { useOrgAccess } from "@/hooks/use-org-access";
+
+import { use, useState, Suspense } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
 import { Plus, FolderKanban, Calendar, ArrowRight } from "lucide-react";
 import { AppTopbar } from "@/components/app-shell/app-topbar";
@@ -25,25 +27,30 @@ function ProjectsPageContent({ orgId }: { orgId: string }) {
   const router = useRouter();
   const searchParams = useSearchParams();
 
+  const { canManage } = useOrgAccess(orgIdNum);
   const { data: org } = useOrganization(orgIdNum);
   const { data: projects, isLoading } = useProjects(orgIdNum);
   const createProject = useCreateProject();
 
-  const [isCreateOpen, setIsCreateOpen] = useState(false);
+  const [creating, setCreating] = useState(false);
+  const isCreateOpen = creating || searchParams.get("create") === "true";
+  const setIsCreateOpen = (open: boolean) => {
+    if (!open && searchParams.has("create")) {
+      window.history.replaceState(null, "", window.location.pathname);
+    }
+    setCreating(open);
+  };
   const [projectName, setProjectName] = useState("");
 
-  useEffect(() => {
-    if (searchParams.get("create") === "true") {
-      setIsCreateOpen(true);
-    }
-  }, [searchParams]);
-
-  const handleCreate = async () => {
+  const handleCreate = () => {
     if (!projectName.trim()) return;
-    const result = await createProject.mutateAsync({ orgId: orgIdNum, name: projectName });
-    setIsCreateOpen(false);
-    setProjectName("");
-    router.push(`/app/orgs/${orgId}/projects/${result.id}`);
+    createProject.mutate({ orgId: orgIdNum, name: projectName }, {
+      onSuccess: (result) => {
+        setIsCreateOpen(false);
+        setProjectName("");
+        router.push(`/app/orgs/${orgId}/projects/${result.id}`);
+      },
+    });
   };
 
   return (
@@ -62,10 +69,10 @@ function ProjectsPageContent({ orgId }: { orgId: string }) {
             <h1 className="text-2xl font-semibold tracking-tight">Projects</h1>
             <p className="text-sm text-muted-foreground">Manage projects in this organization</p>
           </div>
-          <Button onClick={() => setIsCreateOpen(true)}>
+          {canManage && <Button onClick={() => setIsCreateOpen(true)}>
             <Plus className="mr-2 h-4 w-4" />
             Create Project
-          </Button>
+          </Button>}
         </div>
 
         {isLoading ? (
@@ -75,7 +82,7 @@ function ProjectsPageContent({ orgId }: { orgId: string }) {
             ))}
           </div>
         ) : projects?.length === 0 ? (
-          <NoProjects onCreateProject={() => setIsCreateOpen(true)} />
+          canManage ? <NoProjects onCreateProject={() => setIsCreateOpen(true)} /> : <p>Ask an organization admin to add you to a project.</p>
         ) : (
           <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
             {projects?.map((project) => (
@@ -110,7 +117,7 @@ function ProjectsPageContent({ orgId }: { orgId: string }) {
         )}
       </main>
 
-      <Dialog open={isCreateOpen} onOpenChange={setIsCreateOpen}>
+      <Dialog open={canManage && isCreateOpen} onOpenChange={setIsCreateOpen}>
         <DialogContent>
           <DialogHeader>
             <DialogTitle>Create Project</DialogTitle>

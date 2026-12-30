@@ -1,5 +1,7 @@
 # Workly — Frontend Inventory (for UI redesign)
 
+> Historical design notes. This inventory predates the Go migration and contains outdated feature descriptions. See [the current test guide](../tests/README.md) for verified workflows.
+
 This document describes **every screen, the exact data each screen has, and the
 components in use**, so a redesign mocks up *only features that already exist*.
 Pair this with the screenshots and `app/globals.css`.

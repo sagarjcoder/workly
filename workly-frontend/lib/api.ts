@@ -37,19 +37,19 @@ async function resolveApiBaseUrl(): Promise<string> {
 let accessToken: string | null = null;
 let onUnauthorized: (() => void) | null = null;
 
-export function setAccessToken(token: string | null) {
+export function setAccessToken(token: string | null, remember = true) {
   accessToken = token;
+  localStorage.removeItem("accessToken");
+  sessionStorage.removeItem("accessToken");
   if (token) {
-    localStorage.setItem("accessToken", token);
-  } else {
-    localStorage.removeItem("accessToken");
+    (remember ? localStorage : sessionStorage).setItem("accessToken", token);
   }
 }
 
 export function getAccessToken(): string | null {
   if (accessToken) return accessToken;
   if (typeof window !== "undefined") {
-    accessToken = localStorage.getItem("accessToken");
+    accessToken = sessionStorage.getItem("accessToken") ?? localStorage.getItem("accessToken");
   }
   return accessToken;
 }
@@ -67,7 +67,8 @@ function refreshToken(): Promise<boolean> {
 async function rotateToken(): Promise<boolean> {
   try {
     const baseUrl = await resolveApiBaseUrl();
-    const response = await fetch(`${baseUrl}/auth/refresh`, {
+    const remember = !sessionStorage.getItem("accessToken");
+    const response = await fetch(`${baseUrl}/auth/refresh${remember ? "" : "?remember=false"}`, {
       method: "POST",
       credentials: "include",
     });
@@ -77,7 +78,7 @@ async function rotateToken(): Promise<boolean> {
     }
 
     const data = await response.json();
-    setAccessToken(data.accessToken);
+    setAccessToken(data.accessToken, remember);
     return true;
   } catch {
     return false;
@@ -169,8 +170,8 @@ export async function apiRequest<T>(
 
 // Auth API
 export const authApi = {
-  login: (email: string, password: string) =>
-    apiRequest<{ accessToken: string; userId: number }>("/auth/login", {
+  login: (email: string, password: string, remember = true) =>
+    apiRequest<{ accessToken: string; userId: number }>(remember ? "/auth/login" : "/auth/login?remember=false", {
       method: "POST",
       body: JSON.stringify({ email, password }),
       skipAuth: true,

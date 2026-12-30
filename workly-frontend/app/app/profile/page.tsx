@@ -1,24 +1,22 @@
 "use client";
 
 import { useState } from "react";
-import { useRouter } from "next/navigation";
-import { Building2, Mail, CheckCircle2, XCircle, User as UserIcon } from "lucide-react";
+import { Building2, Mail, XCircle } from "lucide-react";
 import { AppTopbar } from "@/components/app-shell/app-topbar";
 import { PageSkeleton } from "@/components/app-shell/skeletons";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
-import { Separator } from "@/components/ui/separator";
 import { useMyInvites } from "@/hooks/use-queries";
 import { useAuth } from "@/lib/auth";
 import { AcceptInviteModal } from "@/components/app-shell/accept-invite-modal";
 import { format } from "date-fns";
 
 export default function ProfilePage() {
-  const router = useRouter();
   const { user } = useAuth();
-  const { data: pendingInvites, isLoading: invitesLoading } = useMyInvites();
+  const { data: invites, isLoading: invitesLoading } = useMyInvites();
+  const pendingInvites = invites?.filter((invite) => invite.status === "PENDING");
   const [acceptInviteModalOpen, setAcceptInviteModalOpen] = useState(false);
   const [selectedInvite, setSelectedInvite] = useState<{
     token: string;

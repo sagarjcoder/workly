@@ -39,7 +39,7 @@ For an existing Kafka cluster, set `KAFKA_BOOTSTRAP_SERVERS` in `.env` and use e
 - [Backend](workly-backend/) uses Go, pgx, bcrypt, JWT and franz-go. Run `go test ./...` and `go vet ./...` from that folder.
 - [Frontend](workly-frontend/README.md) uses Next.js, React and TypeScript.
 - [Swagger UI](http://localhost:3000/swagger-ui/) and the [OpenAPI definition](workly-backend/openapi.json) cover the HTTP API.
-- Run `python3 tests/smoke.py http://127.0.0.1:3000` on a **disposable test instance**. It creates test accounts and projects, exercises all 61 API operations, and checks permissions, token rotation and transaction rollback. Some test data remains.
+- Run `python3 tests/smoke.py http://127.0.0.1:3000` on a **disposable test instance**. It creates test accounts and projects, exercises all 61 API operations, and checks permissions, token rotation and transaction rollback. Some test data remains. See [the testing guide](tests/README.md) for isolated setup, the 20-account collaboration check and the Chromium suite.
 
 ## License
 

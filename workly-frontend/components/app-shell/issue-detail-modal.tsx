@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { Plus, Trash2, Check } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -35,13 +35,13 @@ import {
 import { useAuth } from "@/lib/auth";
 import { IssueComments } from "@/components/app-shell/issue-comments";
 import { Skeleton } from "@/components/ui/skeleton";
-import type { Priority, IssueStatus } from "@/lib/types";
+import type { Priority } from "@/lib/types";
 import {
   PriorityGlyph,
   PRIORITY_META,
   PRIORITY_ORDER,
   STATUS_META,
-  STATUS_ORDER,
+  statusForColumn,
   LabelChip,
   WorklyAvatar,
   ProgressBar,
@@ -88,16 +88,11 @@ export function IssueDetailPanel({ open, onOpenChange, orgId, projectId, issueId
   const updateSubtask = useUpdateSubtask();
   const deleteSubtask = useDeleteSubtask();
 
-  const [title, setTitle] = useState("");
-  const [description, setDescription] = useState("");
+  const [titleDraft, setTitle] = useState<string>();
+  const [descriptionDraft, setDescription] = useState<string>();
   const [newSubtask, setNewSubtask] = useState("");
-
-  useEffect(() => {
-    if (issue) {
-      setTitle(issue.title);
-      setDescription(issue.description ?? "");
-    }
-  }, [issue]);
+  const title = titleDraft ?? issue?.title ?? "";
+  const description = descriptionDraft ?? issue?.description ?? "";
 
   const memberName = (userId: number | null) =>
     userId != null ? projectMembers.find((m) => m.userId === userId)?.userName ?? null : null;
@@ -111,7 +106,12 @@ export function IssueDetailPanel({ open, onOpenChange, orgId, projectId, issueId
     updateIssue.mutate({ orgId, projectId, issueId, data });
 
   const handleTitleBlur = () => {
-    if (issue && title.trim() && title !== issue.title) saveField({ title: title.trim() });
+    if (!issue || title.trim() === issue.title) return;
+    if (title.trim().length < 2 || title.trim().length > 200) {
+      setTitle(undefined);
+      return;
+    }
+    saveField({ title: title.trim() });
   };
   const handleDescBlur = () => {
     if (issue && description !== (issue.description ?? "")) saveField({ description });
@@ -119,9 +119,7 @@ export function IssueDetailPanel({ open, onOpenChange, orgId, projectId, issueId
 
   const setStatusColumn = (columnId: number) => {
     const c = columns?.find((x) => x.id === columnId);
-    const statusGuess = c
-      ? (STATUS_ORDER.find((s) => STATUS_META[s].label.toLowerCase() === c.name.toLowerCase()) as IssueStatus | undefined)
-      : undefined;
+    const statusGuess = statusForColumn(c?.name);
     moveIssue.mutate({ orgId, projectId, issueId, data: { columnId, status: statusGuess } });
   };
 
@@ -155,9 +153,9 @@ export function IssueDetailPanel({ open, onOpenChange, orgId, projectId, issueId
         ) : !issue ? (
           <div className="text-muted-foreground p-6 text-center">Issue not found.</div>
         ) : (
-          <div className="flex min-h-0 flex-1">
+          <div className="flex min-h-0 flex-1 flex-col overflow-y-auto sm:flex-row sm:overflow-hidden">
             {/* main column */}
-            <div className="min-w-0 flex-1 overflow-y-auto px-6 pb-12 pt-5">
+            <div className="min-w-0 px-5 pb-6 pt-5 sm:flex-1 sm:overflow-y-auto sm:pb-12">
               {/* breadcrumb */}
               <div className="mb-3.5 flex items-center gap-1.5">
                 <span className="bg-accent grid h-4 w-4 place-items-center rounded-[5px] text-white">
@@ -217,6 +215,7 @@ export function IssueDetailPanel({ open, onOpenChange, orgId, projectId, issueId
                   {subtasks.map((s) => (
                     <div key={s.id} className="hover:bg-hover group flex items-center gap-2.5 rounded-md p-1.5">
                       <button
+                        aria-label={s.done ? "Reopen subtask" : "Complete subtask"}
                         onClick={() =>
                           updateSubtask.mutate({ orgId, projectId, issueId, subtaskId: s.id, data: { done: !s.done } })
                         }
@@ -238,8 +237,9 @@ export function IssueDetailPanel({ open, onOpenChange, orgId, projectId, issueId
                         {s.title}
                       </span>
                       <button
+                        aria-label="Delete subtask"
                         onClick={() => deleteSubtask.mutate({ orgId, projectId, issueId, subtaskId: s.id })}
-                        className="text-text-faint hover:text-destructive opacity-0 transition-opacity group-hover:opacity-100"
+                        className="text-text-faint hover:text-destructive sm:opacity-0 transition-opacity group-hover:opacity-100 focus:opacity-100"
                       >
                         <Trash2 className="h-3.5 w-3.5" />
                       </button>
@@ -282,7 +282,7 @@ export function IssueDetailPanel({ open, onOpenChange, orgId, projectId, issueId
             </div>
 
             {/* properties sidebar */}
-            <div className="border-border w-[244px] shrink-0 overflow-y-auto border-l p-4" style={{ background: "var(--bg-grad)" }}>
+            <div className="border-border w-full shrink-0 border-t p-4 sm:w-[244px] sm:overflow-y-auto sm:border-l sm:border-t-0" style={{ background: "var(--bg-grad)" }}>
               <PropRow label="Status">
                 <Select value={issue.columnId ? String(issue.columnId) : ""} onValueChange={(v) => setStatusColumn(Number(v))}>
                   <SelectTrigger className="h-7 w-full border-none bg-transparent px-2 shadow-none">
@@ -291,7 +291,7 @@ export function IssueDetailPanel({ open, onOpenChange, orgId, projectId, issueId
                       <span>{col?.name ?? "—"}</span>
                     </div>
                   </SelectTrigger>
-                  <SelectContent>
+                  <SelectContent position="popper" align="end" collisionPadding={12}>
                     {columns?.map((c) => (
                       <SelectItem key={c.id} value={String(c.id)}>
                         {c.name}
@@ -309,7 +309,7 @@ export function IssueDetailPanel({ open, onOpenChange, orgId, projectId, issueId
                       <span>{PRIORITY_META[issue.priority].label}</span>
                     </div>
                   </SelectTrigger>
-                  <SelectContent>
+                  <SelectContent position="popper" align="end" collisionPadding={12}>
                     {PRIORITY_ORDER.map((p) => (
                       <SelectItem key={p} value={p}>
                         {PRIORITY_META[p].label}
@@ -324,7 +324,7 @@ export function IssueDetailPanel({ open, onOpenChange, orgId, projectId, issueId
                   value={issue.assigneeId != null ? String(issue.assigneeId) : "__none__"}
                   onValueChange={(v) =>
                     v === "__none__"
-                      ? saveField({ assigneeId: undefined })
+                      ? saveField({ clearAssignee: true })
                       : saveField({ assigneeId: Number(v) })
                   }
                 >
@@ -334,7 +334,7 @@ export function IssueDetailPanel({ open, onOpenChange, orgId, projectId, issueId
                       <span className="truncate">{memberName(issue.assigneeId) ?? "Unassigned"}</span>
                     </div>
                   </SelectTrigger>
-                  <SelectContent>
+                  <SelectContent position="popper" align="end" collisionPadding={12}>
                     <SelectItem value="__none__">Unassigned</SelectItem>
                     {projectMembers.map((m) => (
                       <SelectItem key={m.userId} value={String(m.userId)}>
@@ -360,7 +360,7 @@ export function IssueDetailPanel({ open, onOpenChange, orgId, projectId, issueId
                     </span>
                     <span className="text-text-muted text-xs">points</span>
                   </SelectTrigger>
-                  <SelectContent>
+                  <SelectContent position="popper" align="end" collisionPadding={12}>
                     <SelectItem value="__none__">No estimate</SelectItem>
                     {[1, 2, 3, 5, 8, 13].map((p) => (
                       <SelectItem key={p} value={String(p)}>
@@ -392,7 +392,7 @@ export function IssueDetailPanel({ open, onOpenChange, orgId, projectId, issueId
                   <SelectTrigger className="h-7 w-full border-none bg-transparent px-2 text-xs shadow-none">
                     <SelectValue placeholder="No sprint" />
                   </SelectTrigger>
-                  <SelectContent>
+                  <SelectContent position="popper" align="end" collisionPadding={12}>
                     <SelectItem value="__none__">No sprint</SelectItem>
                     {sprints.map((s) => (
                       <SelectItem key={s.id} value={String(s.id)}>
@@ -414,7 +414,7 @@ export function IssueDetailPanel({ open, onOpenChange, orgId, projectId, issueId
                       )}
                     </button>
                   </PopoverTrigger>
-                  <PopoverContent align="start" className="w-56 p-1.5">
+                  <PopoverContent align="end" className="w-56 p-1.5">
                     {labels.length === 0 && (
                       <div className="text-text-faint p-2 text-xs">No labels in this project yet.</div>
                     )}

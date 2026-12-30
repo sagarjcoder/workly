@@ -137,6 +137,7 @@ func (r *request) members() any {
 		id := r.id("userId")
 		role := r.one("SELECT role FROM project_members WHERE project_id=$1 AND user_id=$2", r.project, id)["role"]
 		require(role != "ADMIN" || r.exists("SELECT 1 FROM project_members WHERE project_id=$1 AND user_id<>$2 AND role='ADMIN'", r.project, id), 409, "Cannot remove the last project admin")
+		r.exec("UPDATE issues SET assignee_user_id=NULL,updated_at=now() WHERE project_id=$1 AND assignee_user_id=$2", r.project, id)
 		r.exec("DELETE FROM project_members WHERE project_id=$1 AND user_id=$2", r.project, id)
 		return nil
 	}

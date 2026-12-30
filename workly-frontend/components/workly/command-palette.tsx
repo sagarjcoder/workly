@@ -1,5 +1,7 @@
 "use client";
 
+import { useOrgAccess } from "@/hooks/use-org-access";
+
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useParams } from "next/navigation";
 import {
@@ -36,6 +38,7 @@ export function CommandPalette() {
   const [sel, setSel] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
 
+  const { canManage } = useOrgAccess(orgId);
   const { data: organizations } = useOrganizations();
   const { data: projects } = useProjects(orgId);
 
@@ -44,6 +47,8 @@ export function CommandPalette() {
     const h = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
+        setQ("");
+        setSel(0);
         setOpen((o) => !o);
       }
     };
@@ -53,8 +58,6 @@ export function CommandPalette() {
 
   useEffect(() => {
     if (open) {
-      setQ("");
-      setSel(0);
       const t = setTimeout(() => inputRef.current?.focus(), 30);
       return () => clearTimeout(t);
     }
@@ -93,9 +96,9 @@ export function CommandPalette() {
         run: () => go(`/app/orgs/${o.id}`),
       })
     );
-    return a;
+    return a.filter((action) => canManage || action.group !== "Navigate" || action.label !== "Invites");
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [orgId, projects, organizations]);
+  }, [orgId, projects, organizations, canManage]);
 
   const filtered = useMemo(
     () =>
@@ -105,7 +108,7 @@ export function CommandPalette() {
     [actions, q]
   );
 
-  useEffect(() => setSel(0), [q]);
+
 
   if (!open) return null;
 
@@ -142,7 +145,7 @@ export function CommandPalette() {
           <input
             ref={inputRef}
             value={q}
-            onChange={(e) => setQ(e.target.value)}
+            onChange={(e) => { setQ(e.target.value); setSel(0); }}
             onKeyDown={onKey}
             placeholder="Search projects, organizations, actions…"
             className="text-foreground flex-1 border-none bg-transparent text-[15px] outline-none"

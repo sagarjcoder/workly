@@ -74,41 +74,50 @@ export default function ProjectDetailPage({
   const [addMemberRole, setAddMemberRole] = useState<string>("MEMBER");
   const [removeMemberUserId, setRemoveMemberUserId] = useState<number | null>(null);
 
-  const currentUserProjectRole = members?.find((m) => m.userId === currentUserId)?.role;
-  const canManageMembers =
-    currentUserProjectRole === "ADMIN" || currentUserProjectRole === "OWNER";
+  const role = orgMembers?.find((m) => m.userId === currentUserId)?.role;
+  const canManageMembers = role === "ADMIN" || role === "OWNER";
+  const adminCount = members?.filter((m) => m.role === "ADMIN").length;
 
   const projectMemberUserIds = new Set(members?.map((m) => m.userId) ?? []);
   const orgMembersNotInProject = orgMembers?.filter(
     (om) => !projectMemberUserIds.has(om.userId)
   ) ?? [];
 
-  const handleDeleteProject = async () => {
-    await deleteProject.mutateAsync({ orgId: orgIdNum, projectId: projectIdNum });
-    router.push(`/app/orgs/${orgId}/projects`);
+  const handleDeleteProject = () => {
+    deleteProject.mutate({ orgId: orgIdNum, projectId: projectIdNum }, {
+      onSuccess: () => {
+        router.push(`/app/orgs/${orgId}/projects`);
+      },
+    });
   };
 
-  const handleAddMember = async () => {
+  const handleAddMember = () => {
     if (!addMemberUserId || addMemberUserId === "__none__") return;
-    await addProjectMember.mutateAsync({
+    addProjectMember.mutate({
       orgId: orgIdNum,
       projectId: projectIdNum,
       userId: Number(addMemberUserId),
       role: addMemberRole,
+    }, {
+      onSuccess: () => {
+        setAddMemberOpen(false);
+        setAddMemberUserId("");
+        setAddMemberRole("MEMBER");
+      },
     });
-    setAddMemberOpen(false);
-    setAddMemberUserId("");
-    setAddMemberRole("MEMBER");
   };
 
-  const handleRemoveMember = async () => {
+  const handleRemoveMember = () => {
     if (removeMemberUserId === null) return;
-    await removeProjectMember.mutateAsync({
+    removeProjectMember.mutate({
       orgId: orgIdNum,
       projectId: projectIdNum,
       userId: removeMemberUserId,
+    }, {
+      onSuccess: () => {
+        setRemoveMemberUserId(null);
+      },
     });
-    setRemoveMemberUserId(null);
   };
 
   if (isLoading) {
@@ -186,10 +195,10 @@ export default function ProjectDetailPage({
                 <Users className="mr-2 h-4 w-4" />
                 Members
               </TabsTrigger>
-              <TabsTrigger value="settings" className="px-4 py-3 cursor-pointer hover:scale-105">
+              {canManageMembers && <TabsTrigger value="settings" className="px-4 py-3 cursor-pointer hover:scale-105">
                 <Settings className="mr-2 h-4 w-4" />
                 Settings
-              </TabsTrigger>
+              </TabsTrigger>}
             </TabsList>
           </div>
 
@@ -235,11 +244,12 @@ export default function ProjectDetailPage({
                       </div>
                       <div className="flex items-center gap-3">
                         <span className="text-sm text-muted-foreground">{member.role}</span>
-                        {canManageMembers && (
+                        {canManageMembers && !(member.role === "ADMIN" && adminCount === 1) && (
                           <Button
                             variant="ghost"
                             size="sm"
                             className="text-destructive hover:text-destructive"
+                            aria-label={`Remove ${member.userName}`}
                             onClick={() => setRemoveMemberUserId(member.userId)}
                           >
                             <UserMinus className="h-4 w-4" />

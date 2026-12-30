@@ -5,6 +5,8 @@
 .next/
 node_modules/
 *.tsbuildinfo
+.venv/
+__pycache__/
 workly-backend/workly-backend
 *.pem
 *.key

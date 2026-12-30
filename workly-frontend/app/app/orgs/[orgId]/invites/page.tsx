@@ -1,6 +1,8 @@
 "use client";
 
-import { use, useState, useEffect, Suspense } from "react";
+import { useOrgAccess } from "@/hooks/use-org-access";
+
+import { use, useState, Suspense } from "react";
 import { useSearchParams } from "next/navigation";
 import { Plus, MoreHorizontal, XCircle } from "lucide-react";
 import { AppTopbar } from "@/components/app-shell/app-topbar";
@@ -55,33 +57,38 @@ function InvitesPageContent({ orgId }: { orgId: string }) {
   const orgIdNum = Number(orgId);
   const searchParams = useSearchParams();
 
+  const { canManage } = useOrgAccess(orgIdNum);
   const { data: org } = useOrganization(orgIdNum);
-  const { data: invites, isLoading } = useInvites(orgIdNum);
+  const { data: invites, isLoading } = useInvites(canManage ? orgIdNum : null);
   const createInvite = useCreateInvite();
   const revokeInvite = useRevokeInvite();
 
-  const [isCreateOpen, setIsCreateOpen] = useState(false);
+  const [creating, setCreating] = useState(false);
+  const isCreateOpen = creating || searchParams.get("create") === "true";
+  const setIsCreateOpen = (open: boolean) => {
+    if (!open && searchParams.has("create")) {
+      window.history.replaceState(null, "", window.location.pathname);
+    }
+    setCreating(open);
+  };
   const [revokeConfirmId, setRevokeConfirmId] = useState<number | null>(null);
+  const [inviteLink, setInviteLink] = useState("");
   const [email, setEmail] = useState("");
   const [role, setRole] = useState<string>("MEMBER");
 
-  useEffect(() => {
-    if (searchParams.get("create") === "true") {
-      setIsCreateOpen(true);
-    }
-  }, [searchParams]);
-
   const handleCreate = async () => {
     if (!email.trim()) return;
-    await createInvite.mutateAsync({ orgId: orgIdNum, email, role });
+    const invite = await createInvite.mutateAsync({ orgId: orgIdNum, email, role }).catch(() => null);
+    if (!invite) return;
+    setInviteLink(`${window.location.origin}/invite/${invite.token}`);
     setIsCreateOpen(false);
     setEmail("");
     setRole("MEMBER");
   };
 
-  const handleRevoke = async () => {
+  const handleRevoke = () => {
     if (revokeConfirmId) {
-      await revokeInvite.mutateAsync({ inviteId: revokeConfirmId, orgId: orgIdNum });
+      revokeInvite.mutate({ inviteId: revokeConfirmId, orgId: orgIdNum });
       setRevokeConfirmId(null);
     }
   };
@@ -113,6 +120,20 @@ function InvitesPageContent({ orgId }: { orgId: string }) {
         ]}
       />
 
+      <Dialog open={!!inviteLink} onOpenChange={() => setInviteLink("")}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Share invitation</DialogTitle>
+            <DialogDescription>
+              Send this link privately to the invited address. Workly does not send email.
+              The recipient can also find it under My Invites after signing in.
+            </DialogDescription>
+          </DialogHeader>
+          <Input aria-label="Invitation link" value={inviteLink} readOnly onFocus={(e) => e.target.select()} />
+          <DialogFooter><Button onClick={() => setInviteLink("")}>Done</Button></DialogFooter>
+        </DialogContent>
+      </Dialog>
+      {!canManage ? <p className="p-6">Organization administrators manage invitations.</p> :
       <main className="flex-1 overflow-auto p-6">
         <div className="mb-6 flex items-center justify-between">
           <div>
@@ -219,10 +240,10 @@ function InvitesPageContent({ orgId }: { orgId: string }) {
             )}
           </div>
         )}
-      </main>
+      </main>}
 
       {/* Create Invite Dialog */}
-      <Dialog open={isCreateOpen} onOpenChange={setIsCreateOpen}>
+      <Dialog open={canManage && isCreateOpen} onOpenChange={setIsCreateOpen}>
         <DialogContent>
           <DialogHeader>
             <DialogTitle>Send Invite</DialogTitle>

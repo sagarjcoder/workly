@@ -46,17 +46,23 @@ export function IssueComments({
   const addComment = useAddIssueComment();
   const deleteComment = useDeleteIssueComment();
 
-  const handleSubmit = async () => {
+  const handleSubmit = () => {
     const body = newBody.trim();
     if (!body || body.length > COMMENT_BODY_MAX) return;
-    await addComment.mutateAsync({ orgId, projectId, issueId, body });
-    setNewBody("");
+    addComment.mutate({ orgId, projectId, issueId, body }, {
+      onSuccess: () => {
+        setNewBody("");
+      },
+    });
   };
 
-  const handleDelete = async () => {
+  const handleDelete = () => {
     if (deleteCommentId === null) return;
-    await deleteComment.mutateAsync({ orgId, projectId, issueId, commentId: deleteCommentId });
-    setDeleteCommentId(null);
+    deleteComment.mutate({ orgId, projectId, issueId, commentId: deleteCommentId }, {
+      onSuccess: () => {
+        setDeleteCommentId(null);
+      },
+    });
   };
 
   return (
@@ -116,6 +122,7 @@ export function IssueComments({
                       variant="ghost"
                       size="sm"
                       className="h-7 px-2 text-destructive hover:text-destructive"
+                      aria-label="Delete comment"
                       onClick={() => setDeleteCommentId(c.id)}
                       disabled={deleteComment.isPending}
                     >

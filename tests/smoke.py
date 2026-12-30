@@ -1,4 +1,5 @@
 """Exercise the full HTTP contract on a disposable Workly deployment."""
+from concurrent.futures import ThreadPoolExecutor
 import json
 import re
 import secrets
@@ -147,7 +148,37 @@ api("DELETE", sp)
 api("DELETE", label_path)
 updated = api("PUT", i, dict(clearStoryPoints=True, clearDueDate=True))
 assert updated["labels"] == [] and updated["storyPoints"] is updated["sprintId"] is updated["dueDate"] is None
+if "--team" in sys.argv:
+    # Twenty independent sessions share a board. Synchronize each phase so every
+    # participant sees the result of the previous batch of concurrent writes.
+    team = [Client() for _ in range(18)]
+    with ThreadPoolExecutor(max_workers=20) as pool:
+        list(pool.map(Client.register, team))
+        for client in team:
+            invite = api("POST", org + "/invites", dict(email=client.email))
+            client.call("POST", "/invites/" + invite["token"] + "/accept")
+            api("POST", p + "/members", dict(userId=client.uid))
+        team.extend([owner, guest])
+
+        def create_card(client):
+            return client.call("POST", issues, dict(title=f"Work {client.uid}", columnId=todo))
+
+        def collaborate(client):
+            client.call("POST", i + "/comments", dict(body=f"Review {client.uid}"))
+            client.call("PATCH", issues + f"/{cards[client.uid]}/move", dict(columnId=done, status="DONE"))
+
+        cards = {card["reporterId"]: card["id"] for card in pool.map(create_card, team)}
+        assert len(cards) == 20
+        assert len({x["orderIndex"] for x in api("GET", issues + f"?columnId={todo}")}) == 20
+        list(pool.map(collaborate, team))
+    moved = api("GET", issues + f"?columnId={done}&status=DONE")
+    assert set(cards.values()).issubset({card["id"] for card in moved})
+    assert len(moved) == len({card["orderIndex"] for card in moved})
+    assert {x["body"] for x in api("GET", i + "/comments")} == {f"Review {c.uid}" for c in team}
+    print("Passed concurrent board and comment checks with 20 accounts.")
+
 api("DELETE", p + f"/members/{guest.uid}")
+assert api("GET", i)["assigneeId"] is None
 other("GET", i, expect=403)
 api("DELETE", p)
 api("DELETE", org)

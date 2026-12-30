@@ -1,12 +1,13 @@
 "use client";
 
+import { useOrgAccess } from "@/hooks/use-org-access";
+
 import Link from "next/link";
 import { usePathname, useParams } from "next/navigation";
 import { useQueries } from "@tanstack/react-query";
 import {
   LayoutDashboard,
   Building2,
-  FolderKanban,
   Users,
   Mail,
   FileText,
@@ -37,6 +38,7 @@ interface AppSidebarProps {
   currentOrgId?: number;
   onOrgChange?: (orgId: number) => void;
   onCreateOrg?: () => void;
+  onNavigate?: () => void;
 }
 
 const PROJECT_HUES = [45, 245, 295, 150, 195, 70];
@@ -99,13 +101,14 @@ function SectionLabel({ children, action }: { children: React.ReactNode; action?
   );
 }
 
-export function AppSidebar({ currentOrgId, onOrgChange, onCreateOrg }: AppSidebarProps) {
+export function AppSidebar({ currentOrgId, onOrgChange, onCreateOrg, onNavigate }: AppSidebarProps) {
   const pathname = usePathname();
   const params = useParams();
   const { user, logout } = useAuth();
   const { data: organizations, isLoading: orgsLoading } = useOrganizations();
 
   const orgId = currentOrgId || (params.orgId ? Number(params.orgId) : null);
+  const { canManage } = useOrgAccess(orgId);
   const currentOrg = organizations?.find((org) => org.id === orgId);
   const { data: projects } = useProjects(orgId);
 
@@ -130,7 +133,7 @@ export function AppSidebar({ currentOrgId, onOrgChange, onCreateOrg }: AppSideba
 
   return (
     <aside
-      className="border-border flex h-screen w-[230px] shrink-0 flex-col border-r p-2.5"
+      className="border-border flex h-dvh w-[230px] shrink-0 flex-col overflow-y-auto border-r p-2.5"
       style={{ background: "var(--bg-grad)" }}
     >
       {/* org switcher */}
@@ -180,7 +183,7 @@ export function AppSidebar({ currentOrgId, onOrgChange, onCreateOrg }: AppSideba
 
       {/* search / ⌘K trigger */}
       <button
-        onClick={openCommandPalette}
+        onClick={() => { onNavigate?.(); openCommandPalette(); }}
         className="bg-card border-border text-text-faint mb-3 flex h-8 w-full items-center gap-2 rounded-md border px-2.5 text-[12.5px]"
       >
         <Search className="h-3.5 w-3.5" />
@@ -202,7 +205,7 @@ export function AppSidebar({ currentOrgId, onOrgChange, onCreateOrg }: AppSideba
         <>
           <div className="h-4" />
           <SectionLabel
-            action={
+            action={canManage &&
               <Link
                 href={`/app/orgs/${orgId}/projects?create=true`}
                 className="text-text-muted hover:bg-hover grid h-[18px] w-[18px] place-items-center rounded"
@@ -211,7 +214,7 @@ export function AppSidebar({ currentOrgId, onOrgChange, onCreateOrg }: AppSideba
               </Link>
             }
           >
-            Projects
+            <Link href={`/app/orgs/${orgId}/projects`}>Projects</Link>
           </SectionLabel>
           <div className="flex flex-col gap-px">
             {(projects ?? []).length === 0 && (
@@ -219,7 +222,7 @@ export function AppSidebar({ currentOrgId, onOrgChange, onCreateOrg }: AppSideba
             )}
             {(projects ?? []).map((p, idx) => {
               const href = `/app/orgs/${orgId}/projects/${p.id}`;
-              const active = pathname.startsWith(href);
+              const active = pathname === href || pathname.startsWith(href + "/");
               const hue = PROJECT_HUES[idx % PROJECT_HUES.length];
               return (
                 <Link
@@ -257,7 +260,7 @@ export function AppSidebar({ currentOrgId, onOrgChange, onCreateOrg }: AppSideba
       {orgId && (
         <nav className="mb-1.5 flex flex-col gap-px">
           <NavItem href={`/app/orgs/${orgId}/members`} icon={Users} label="Members" active={isActive(`/app/orgs/${orgId}/members`)} />
-          <NavItem href={`/app/orgs/${orgId}/invites`} icon={Mail} label="Invites" active={isActive(`/app/orgs/${orgId}/invites`)} />
+          {canManage && <NavItem href={`/app/orgs/${orgId}/invites`} icon={Mail} label="Invites" active={isActive(`/app/orgs/${orgId}/invites`)} />}
           <NavItem href={`/app/orgs/${orgId}/settings`} icon={Settings} label="Settings" active={isActive(`/app/orgs/${orgId}/settings`)} />
           <NavItem href="/docs" icon={FileText} label="Docs" active={isActive("/docs")} />
         </nav>

@@ -40,6 +40,7 @@ import {
   LabelChip,
   WorklyAvatar,
   STATUS_META,
+  statusForColumn,
 } from "@/components/workly/primitives";
 
 function IssuesPageContent({ orgId, projectId }: { orgId: string; projectId: string }) {
@@ -74,9 +75,9 @@ function IssuesPageContent({ orgId, projectId }: { orgId: string; projectId: str
     columnId: "",
   });
 
-  const handleCreate = async () => {
+  const handleCreate = () => {
     if (!newIssue.title.trim() || !newIssue.columnId) return;
-    await createIssue.mutateAsync({
+    createIssue.mutate({
       orgId: orgIdNum,
       projectId: projectIdNum,
       data: {
@@ -86,9 +87,12 @@ function IssuesPageContent({ orgId, projectId }: { orgId: string; projectId: str
         status: newIssue.status as IssueStatus,
         columnId: Number(newIssue.columnId),
       },
+    }, {
+      onSuccess: () => {
+        setIsCreateOpen(false);
+        setNewIssue({ title: "", description: "", priority: "MEDIUM", status: "TO_DO", columnId: columns?.[0]?.id ? String(columns[0].id) : "" });
+      },
     });
-    setIsCreateOpen(false);
-    setNewIssue({ title: "", description: "", priority: "MEDIUM", status: "TO_DO", columnId: columns?.[0]?.id ? String(columns[0].id) : "" });
   };
 
   const updateFilter = (key: string, value: string) => {
@@ -248,7 +252,12 @@ function IssuesPageContent({ orgId, projectId }: { orgId: string; projectId: str
                 <Label>Status</Label>
                 <Select
                   value={newIssue.status}
-                  onValueChange={(v) => setNewIssue({ ...newIssue, status: v })}
+                  onValueChange={(status) => {
+                    const current = columns?.find((c) => String(c.id) === newIssue.columnId);
+                    const matching = columns?.find((c) => statusForColumn(c.name) === status);
+                    const keepCustom = current && !statusForColumn(current.name);
+                    setNewIssue({ ...newIssue, status, columnId: keepCustom || !matching ? newIssue.columnId : String(matching.id) });
+                  }}
                 >
                   <SelectTrigger>
                     <SelectValue />
@@ -266,7 +275,10 @@ function IssuesPageContent({ orgId, projectId }: { orgId: string; projectId: str
               <Label>Column *</Label>
               <Select
                 value={newIssue.columnId}
-                onValueChange={(v) => setNewIssue({ ...newIssue, columnId: v })}
+                onValueChange={(columnId) => {
+                  const column = columns?.find((c) => String(c.id) === columnId);
+                  setNewIssue({ ...newIssue, columnId, status: statusForColumn(column?.name) ?? newIssue.status });
+                }}
                 required
               >
                 <SelectTrigger>

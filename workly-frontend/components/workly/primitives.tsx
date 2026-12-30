@@ -33,6 +33,11 @@ export const STATUS_META: Record<IssueStatus, { label: string; color: string }> 
   DONE: { label: "Done", color: "var(--green)" },
 };
 
+export function statusForColumn(name?: string): IssueStatus | undefined {
+  const normalized = name?.trim().toUpperCase().replaceAll(" ", "_");
+  return STATUS_ORDER.find((status) => status === normalized);
+}
+
 export const STATUS_ORDER: IssueStatus[] = ["TO_DO", "IN_PROGRESS", "IN_REVIEW", "DONE"];
 
 /* Deterministic OKLCH hue from any string (for avatar colors). */
@@ -345,11 +350,12 @@ export function Donut({
   const total = segments.reduce((s, x) => s + x.value, 0) || 1;
   const r = (size - thickness) / 2;
   const c = 2 * Math.PI * r;
-  let off = 0;
+
   return (
     <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`}>
       <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="var(--surface-3)" strokeWidth={thickness} />
       {segments.map((s, i) => {
+        const off = segments.slice(0, i).reduce((sum, item) => sum + item.value, 0) * c / total;
         const len = (s.value / total) * c;
         const el = (
           <circle
@@ -367,7 +373,7 @@ export function Donut({
             style={{ transition: "stroke-dasharray 0.6s ease" }}
           />
         );
-        off += len;
+
         return el;
       })}
     </svg>

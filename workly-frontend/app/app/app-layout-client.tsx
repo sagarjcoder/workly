@@ -54,8 +54,8 @@ function AppLayoutInner({ children }: { children: React.ReactNode }) {
   };
 
   return (
-    <div className="flex h-screen w-full overflow-hidden">
-      <AppSidebar onOrgChange={handleOrgChange} onCreateOrg={handleCreateOrg} />
+    <div className="flex h-dvh w-full overflow-hidden">
+      <div className="hidden md:block"><AppSidebar onOrgChange={handleOrgChange} onCreateOrg={handleCreateOrg} /></div>
       <div className="flex min-w-0 flex-1 flex-col">{children}</div>
       <CommandPalette />
     </div>

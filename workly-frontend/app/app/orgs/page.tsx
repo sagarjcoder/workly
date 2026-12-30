@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, Suspense } from "react";
+import { useState, Suspense } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
 import { Plus, Building2, Calendar } from "lucide-react";
 import { AppTopbar } from "@/components/app-shell/app-topbar";
@@ -27,21 +27,25 @@ function OrgsPageContent() {
   const { data: organizations, isLoading } = useOrganizations();
   const createOrg = useCreateOrganization();
 
-  const [isCreateOpen, setIsCreateOpen] = useState(false);
+  const [creating, setCreating] = useState(false);
+  const isCreateOpen = creating || searchParams.get("create") === "true";
+  const setIsCreateOpen = (open: boolean) => {
+    if (!open && searchParams.has("create")) {
+      window.history.replaceState(null, "", window.location.pathname);
+    }
+    setCreating(open);
+  };
   const [newOrgName, setNewOrgName] = useState("");
 
-  useEffect(() => {
-    if (searchParams.get("create") === "true") {
-      setIsCreateOpen(true);
-    }
-  }, [searchParams]);
-
-  const handleCreate = async () => {
+  const handleCreate = () => {
     if (!newOrgName.trim()) return;
-    const result = await createOrg.mutateAsync(newOrgName);
-    setIsCreateOpen(false);
-    setNewOrgName("");
-    router.push(`/app/orgs/${result.id}`);
+    createOrg.mutate(newOrgName, {
+      onSuccess: (result) => {
+        setIsCreateOpen(false);
+        setNewOrgName("");
+        router.push(`/app/orgs/${result.id}`);
+      },
+    });
   };
 
   const slugPreview = newOrgName
