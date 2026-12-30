@@ -30,8 +30,8 @@ func TestOpenAPIPaths(t *testing.T) {
 			}
 		}
 	}
-	if count < 61 {
-		t.Errorf("Missing legacy operations, found %d", count)
+	if count < 79 {
+		t.Errorf("Missing operations, found %d", count)
 	}
 }
 

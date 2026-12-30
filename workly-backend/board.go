@@ -12,22 +12,31 @@ func (r *request) board() any {
 
 func (r *request) columns() any {
 	board := r.board().(object)["id"]
-	const fields = "id,board_id,name,order_index,created_at,updated_at"
+	const fields = "id,board_id,name,mapped_status,order_index,created_at,updated_at"
 	var id int64
 	if r.PathValue("columnId") != "" {
 		id = r.id("columnId")
 	}
 	switch r.Method {
 	case "DELETE":
+		require(!r.exists("SELECT 1 FROM issues WHERE column_id=$1", id), 409, "Move all issues, including archived issues, before deleting this column")
 		require(r.exec("DELETE FROM columns WHERE id=$1 AND board_id=$2", id, board) > 0, 404, "Column not found")
 		return nil
 	case "POST", "PUT":
 		var in struct {
-			Name       *string
-			OrderIndex *int
+			Name         *string
+			OrderIndex   *int
+			MappedStatus *string
 		}
 		r.decode(&in)
 		optional(in.Name, 1, 100)
+		if in.MappedStatus != nil {
+			r.admin()
+			require(id != 0, 400, "Create the column first")
+			if *in.MappedStatus != "" {
+				status(*in.MappedStatus)
+			}
+		}
 		if in.Name != nil {
 			require(!r.exists("SELECT 1 FROM columns WHERE board_id=$1 AND lower(name)=lower($2) AND id<>$3", board, in.Name, id), 409, "Column name already exists")
 		}
@@ -36,7 +45,11 @@ func (r *request) columns() any {
 			return r.one(`INSERT INTO columns(board_id,name,order_index,created_at,updated_at)
    SELECT $1,$2,coalesce(max(order_index)+1,0),now(),now() FROM columns WHERE board_id=$1 RETURNING `+fields, board, in.Name)
 		}
-		return r.one("UPDATE columns SET name=coalesce($1,name),order_index=coalesce($2,order_index),updated_at=now() WHERE board_id=$3 AND id=$4 RETURNING "+fields, in.Name, in.OrderIndex, board, id)
+		col := r.one("UPDATE columns SET name=coalesce($1,name),order_index=coalesce($2,order_index),mapped_status=nullif(coalesce($5::text,mapped_status),''),updated_at=now() WHERE board_id=$3 AND id=$4 RETURNING "+fields, in.Name, in.OrderIndex, board, id, in.MappedStatus)
+		if in.MappedStatus != nil && *in.MappedStatus != "" {
+			r.exec("UPDATE issues SET status=$2,updated_at=now() WHERE column_id=$1 AND status<>$2", id, in.MappedStatus)
+		}
+		return col
 	}
 	return r.rows("SELECT "+fields+" FROM columns WHERE board_id=$1 ORDER BY order_index,id", board)
 }
@@ -75,7 +88,7 @@ func (r *request) labels() any {
 const sprintQuery = `SELECT s.id,s.project_id,s.name,s.goal,s.status,s.start_date::text,s.end_date::text,s.created_at,s.updated_at,
  count(i.id) issue_count,coalesce(sum(i.story_points),0) points_total,
  coalesce(sum(i.story_points) FILTER(WHERE i.status='DONE'),0) points_done
- FROM sprints s LEFT JOIN issues i ON i.sprint_id=s.id WHERE s.project_id=$1 `
+ FROM sprints s LEFT JOIN issues i ON i.sprint_id=s.id AND NOT i.archived WHERE s.project_id=$1 `
 
 func (r *request) sprints() any {
 	var id int64

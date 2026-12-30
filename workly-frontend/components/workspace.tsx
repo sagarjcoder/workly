@@ -1,6 +1,9 @@
 "use client";
 
 import { createContext, useContext, useEffect, useMemo, type ReactNode } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { hasPendingWrites } from "@/hooks/use-issue-actions";
+import { apiRequest } from "@/lib/api";
 import { useParams } from "next/navigation";
 import { useAuth } from "@/lib/auth";
 import { loadError, useColumnsOf, useIssuesOf, useOrganizations, useOrgMembers, useProjects } from "@/hooks/use-queries";
@@ -38,6 +41,42 @@ export function useWorkspace() {
   return workspace;
 }
 
+type Changes = { projects: { id: number; revision: number }[]; members: { id: number; role: string }[]; unread: number };
+
+function useWorkspaceChanges(orgId: number) {
+  const client = useQueryClient();
+  useQuery({
+    queryKey: ["changes", orgId],
+    enabled: !!orgId,
+    refetchInterval: 5000,
+    queryFn: async ({ signal }) => {
+      const next = await apiRequest<Changes>(`/user/changes?orgId=${orgId}`, { signal });
+      const last = client.getQueryData<Changes>(["changes", orgId]);
+      if (signal.aborted || !last) return next;
+      if (hasPendingWrites(orgId)) return last;
+      const invalidate = (queryKey: unknown[]) => void client.invalidateQueries({ queryKey });
+      if (last.unread !== next.unread) invalidate(["notifications"]);
+      if (JSON.stringify(last.members) !== JSON.stringify(next.members)) {
+        invalidate(["organizations"]);
+        invalidate(["orgMembers", orgId]);
+        invalidate(["accessLog", orgId]);
+      }
+      if (last.projects.map((p) => p.id).join() !== next.projects.map((p) => p.id).join()) {
+        invalidate(["projects", orgId]);
+      }
+      for (const project of next.projects) {
+        const prev = last.projects.find((p) => p.id === project.id);
+        if (prev && prev.revision !== project.revision) {
+          for (const key of ["columns", "issues", "sprints", "labels", "projectMembers", "files", "hours", "archived", "comments", "subtasks", "activity"]) {
+            invalidate([key, orgId, project.id]);
+          }
+        }
+      }
+      return next;
+    },
+  });
+}
+
 /** Inbox and Profile have no organization in the URL, so they keep the last one that was open. */
 export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const { orgId: param } = useParams<{ orgId?: string }>();
@@ -52,6 +91,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     if (orgId) localStorage.setItem(LAST_ORG, String(orgId));
   }, [orgId]);
 
+  useWorkspaceChanges(orgId);
   const projectList = useProjects(orgId);
   const memberList = useOrgMembers(orgId);
   const projects = (projectList.data ?? none) as ProjectResponse[];

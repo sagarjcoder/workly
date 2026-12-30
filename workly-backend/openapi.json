@@ -1313,6 +1313,13 @@
                 "IN_REVIEW"
               ]
             }
+          },
+          {
+            "in": "query",
+            "name": "archived",
+            "schema": {
+              "type": "boolean"
+            }
           }
         ],
         "responses": {
@@ -2170,6 +2177,77 @@
             "description": "OK"
           }
         }
+      },
+      "put": {
+        "operationId": "editComment",
+        "parameters": [
+          {
+            "name": "orgId",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "in": "path"
+          },
+          {
+            "name": "projectId",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "in": "path"
+          },
+          {
+            "name": "issueId",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "in": "path"
+          },
+          {
+            "name": "commentId",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommentResponse"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "body": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "body"
+                ]
+              }
+            }
+          }
+        }
       }
     },
     "/orgs/{orgId}/projects/{projectId}/board": {
@@ -2435,6 +2513,943 @@
           }
         }
       }
+    },
+    "/auth/options": {
+      "get": {
+        "operationId": "registrationOptions",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "registration": {
+                      "type": "string"
+                    },
+                    "email": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": []
+      }
+    },
+    "/auth/code": {
+      "post": {
+        "operationId": "sendEmailCode",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "email": {
+                    "type": "string"
+                  },
+                  "purpose": {
+                    "enum": [
+                      "signup",
+                      "reset"
+                    ]
+                  },
+                  "invite": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "email",
+                  "purpose"
+                ]
+              }
+            }
+          }
+        },
+        "security": []
+      }
+    },
+    "/auth/reset": {
+      "post": {
+        "operationId": "resetPassword",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "email": {
+                    "type": "string"
+                  },
+                  "code": {
+                    "type": "string"
+                  },
+                  "password": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "email",
+                  "code",
+                  "password"
+                ]
+              }
+            }
+          }
+        },
+        "security": []
+      }
+    },
+    "/user/logout-all": {
+      "post": {
+        "operationId": "logoutAll",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/user/changes": {
+      "get": {
+        "operationId": "listChanges",
+        "parameters": [
+          {
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "required": true,
+            "name": "orgId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "unread": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "members": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "integer",
+                            "format": "int64"
+                          },
+                          "role": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    },
+                    "projects": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "integer",
+                            "format": "int64"
+                          },
+                          "revision": {
+                            "type": "integer",
+                            "format": "int64"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/orgs/{orgId}/members/{userId}": {
+      "put": {
+        "operationId": "changeAccess",
+        "parameters": [
+          {
+            "name": "orgId",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "in": "path"
+          },
+          {
+            "name": "userId",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "role": {
+                    "enum": [
+                      "ADMIN",
+                      "OWNER",
+                      "MEMBER"
+                    ]
+                  }
+                },
+                "required": [
+                  "role"
+                ]
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "removeWorkspaceMember",
+        "parameters": [
+          {
+            "name": "orgId",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "in": "path"
+          },
+          {
+            "name": "userId",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/orgs/{orgId}/access-log": {
+      "get": {
+        "operationId": "accessLog",
+        "parameters": [
+          {
+            "name": "orgId",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "integer",
+                        "format": "int64"
+                      },
+                      "actor": {
+                        "type": "string"
+                      },
+                      "member": {
+                        "type": "string"
+                      },
+                      "createdAt": {
+                        "type": "string"
+                      },
+                      "action": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/orgs/{orgId}/projects/{projectId}/issues/{issueId}/files": {
+      "get": {
+        "operationId": "listAttachments",
+        "parameters": [
+          {
+            "name": "orgId",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "in": "path"
+          },
+          {
+            "name": "projectId",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "in": "path"
+          },
+          {
+            "name": "issueId",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "integer",
+                        "format": "int64"
+                      },
+                      "name": {
+                        "type": "string"
+                      },
+                      "uploaderId": {
+                        "type": "integer",
+                        "format": "int64"
+                      },
+                      "size": {
+                        "type": "integer",
+                        "format": "int64"
+                      },
+                      "createdAt": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "attach",
+        "parameters": [
+          {
+            "name": "orgId",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "in": "path"
+          },
+          {
+            "name": "projectId",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "in": "path"
+          },
+          {
+            "name": "issueId",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "uploaderId": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "size": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "createdAt": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "content": {
+                    "type": "string",
+                    "contentEncoding": "base64",
+                    "description": "Up to 3 MiB decoded"
+                  }
+                },
+                "required": [
+                  "name",
+                  "content"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/orgs/{orgId}/projects/{projectId}/issues/{issueId}/files/{fileId}": {
+      "get": {
+        "operationId": "downloadAttachment",
+        "parameters": [
+          {
+            "name": "orgId",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "in": "path"
+          },
+          {
+            "name": "projectId",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "in": "path"
+          },
+          {
+            "name": "issueId",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "in": "path"
+          },
+          {
+            "name": "fileId",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "name": {
+                      "type": "string"
+                    },
+                    "content": {
+                      "type": "string",
+                      "contentEncoding": "base64",
+                      "description": "Up to 3 MiB decoded"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "removeAttachment",
+        "parameters": [
+          {
+            "name": "orgId",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "in": "path"
+          },
+          {
+            "name": "projectId",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "in": "path"
+          },
+          {
+            "name": "issueId",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "in": "path"
+          },
+          {
+            "name": "fileId",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/orgs/{orgId}/projects/{projectId}/issues/{issueId}/hours": {
+      "get": {
+        "operationId": "listTimeEntries",
+        "parameters": [
+          {
+            "name": "orgId",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "in": "path"
+          },
+          {
+            "name": "projectId",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "in": "path"
+          },
+          {
+            "name": "issueId",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "integer",
+                        "format": "int64"
+                      },
+                      "minutes": {
+                        "type": "integer",
+                        "format": "int64"
+                      },
+                      "note": {
+                        "type": "string"
+                      },
+                      "authorId": {
+                        "type": "integer",
+                        "format": "int64"
+                      },
+                      "author": {
+                        "type": "string"
+                      },
+                      "createdAt": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "logTime",
+        "parameters": [
+          {
+            "name": "orgId",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "in": "path"
+          },
+          {
+            "name": "projectId",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "in": "path"
+          },
+          {
+            "name": "issueId",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "integer",
+                      "format": "int64"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "minutes": {
+                    "type": "integer",
+                    "format": "int64"
+                  },
+                  "note": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "minutes"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/orgs/{orgId}/projects/{projectId}/issues/{issueId}/hours/{entryId}": {
+      "delete": {
+        "operationId": "removeEntry",
+        "parameters": [
+          {
+            "name": "orgId",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "in": "path"
+          },
+          {
+            "name": "projectId",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "in": "path"
+          },
+          {
+            "name": "issueId",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "in": "path"
+          },
+          {
+            "name": "entryId",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/orgs/{orgId}/projects/{projectId}/csv": {
+      "get": {
+        "operationId": "exportIssues",
+        "parameters": [
+          {
+            "name": "orgId",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "in": "path"
+          },
+          {
+            "name": "projectId",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "csv": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "importIssues",
+        "parameters": [
+          {
+            "name": "orgId",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "in": "path"
+          },
+          {
+            "name": "projectId",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "count": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "firstTitle": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "csv": {
+                    "type": "string"
+                  },
+                  "preview": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "csv"
+                ]
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -2474,6 +3489,10 @@
           "updatedAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "accessToken": {
+            "type": "string",
+            "description": "Replacement token returned when changing the password."
           }
         }
       },
@@ -2732,6 +3751,28 @@
           },
           "clearAssignee": {
             "type": "boolean"
+          },
+          "kind": {
+            "enum": [
+              "Task",
+              "Bug",
+              "Story",
+              "Epic",
+              "Improvement"
+            ]
+          },
+          "parentId": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Use zero to clear the link."
+          },
+          "blockerId": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Use zero to clear the link."
+          },
+          "archived": {
+            "type": "boolean"
           }
         }
       },
@@ -2812,6 +3853,30 @@
           "orderIndex": {
             "type": "integer",
             "format": "int32"
+          },
+          "kind": {
+            "enum": [
+              "Task",
+              "Bug",
+              "Story",
+              "Epic",
+              "Improvement"
+            ]
+          },
+          "parentId": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "blockerId": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "archived": {
+            "type": "boolean"
           }
         }
       },
@@ -2870,6 +3935,15 @@
           "orderIndex": {
             "type": "integer",
             "format": "int32"
+          },
+          "mappedStatus": {
+            "enum": [
+              "TO_DO",
+              "IN_PROGRESS",
+              "IN_REVIEW",
+              "DONE",
+              ""
+            ]
           }
         }
       },
@@ -2898,6 +3972,15 @@
           "updatedAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "mappedStatus": {
+            "enum": [
+              "TO_DO",
+              "IN_PROGRESS",
+              "IN_REVIEW",
+              "DONE",
+              null
+            ]
           }
         }
       },
@@ -2924,6 +4007,12 @@
             "type": "string",
             "maxLength": 80,
             "minLength": 2
+          },
+          "invite": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string"
           }
         },
         "required": [
@@ -3092,6 +4181,28 @@
               "type": "integer",
               "format": "int64"
             }
+          },
+          "kind": {
+            "enum": [
+              "Task",
+              "Bug",
+              "Story",
+              "Epic",
+              "Improvement"
+            ]
+          },
+          "parentId": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Use zero to clear the link."
+          },
+          "blockerId": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Use zero to clear the link."
+          },
+          "archived": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -3254,6 +4365,12 @@
             "type": "string",
             "maxLength": 80,
             "minLength": 2
+          },
+          "invite": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string"
           }
         },
         "required": [

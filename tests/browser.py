@@ -77,7 +77,7 @@ class Workly(unittest.TestCase):
 
     def visit(self, path, actor=None):
         token = (actor or self.owner)["accessToken"]
-        self.page.add_init_script("localStorage.setItem('accessToken', '" + token + "')")
+        self.page.add_init_script("localStorage.accessToken ||= '" + token + "'")
         self.page.goto(BASE + "/app" + path)
         self.page.locator("header h1").first.wait_for()
 
@@ -884,6 +884,91 @@ class Workly(unittest.TestCase):
         p.wait_for_load_state("networkidle")
         expect(priority).to_contain_text("Low")
         self.assertEqual(self.api("GET", self.issues)[0]["priority"], "LOW")
+
+
+    def test_issue_tools(self):
+        p = self.page
+        parent = self.issue("Parent")
+        card = self.issue()
+        self.visit(self.issues + "/" + str(card["id"]))
+        p.locator("summary").filter(has_text="Links, files").click()
+        with self.saved():
+            p.get_by_label("Issue type").select_option("Bug")
+        with self.saved():
+            p.get_by_label("Parent issue").select_option(str(parent["id"]))
+        with self.saved("POST", "/files"):
+            p.locator('input[type=file]').set_input_files(dict(name="notes.txt", mimeType="text/plain", buffer=b"Notes"))
+        with p.expect_download() as download:
+            button(p, "notes.txt").click()
+        self.assertEqual(download.value.path().read_bytes(), b"Notes")
+        p.get_by_label("Minutes").fill("75")
+        button(p, "Log time").click()
+        expect(text(p, "Time logged · 1h 15m")).to_be_visible()
+        button(p, "Archive issue").click()
+        button(p, "Archive").click()
+        p.wait_for_url("**/board")
+        self.visit(self.project + "/settings")
+        with self.saved():
+            button(p, "Restore").click()
+        expect(text(p, "No archived issues")).to_be_visible()
+        updated = self.api("GET", self.issues + "/" + str(card["id"]))
+        self.assertEqual((updated["parentId"], updated["kind"]), (parent["id"], "Bug"))
+
+    def test_csv_transfer(self):
+        p = self.page
+        self.visit(self.project + "/settings")
+        p.locator('input[type=file]').set_input_files(dict(name="rows.csv", mimeType="text/csv",
+                                                           buffer=b"title,priority\nTest transfer,HIGH\n"))
+        expect(button(p, "Import 1 issue")).to_be_visible()
+        self.assertEqual(self.api("GET", self.issues), [])
+        with self.saved("POST", "/csv"):
+            button(p, "Import 1 issue").click()
+        with p.expect_download() as download:
+            button(p, "Export CSV").click()
+        self.assertIn("Test transfer", download.value.path().read_text())
+
+    def test_access_changes(self):
+        self.join()
+        self.visit(self.org + "/members")
+        p = self.page
+        for action in ["Make admin", "Make member", "Remove member"]:
+            choose(p, button(p, "Manage Guest"), action)
+            with self.saved("DELETE" if action == "Remove member" else "PUT", "/members/"):
+                button(p, action).click()
+            p.wait_for_load_state("networkidle")
+        expect(text(p, "Recent access changes")).to_be_visible()
+        expect(button(p, "Manage Guest")).to_have_count(0)
+
+    def test_mentions_edit(self):
+        email, guest = self.join(project=True)
+        card = self.issue()
+        self.visit(self.issues + "/" + str(card["id"]))
+        p = self.page
+        p.get_by_label("Write a comment").fill("**Please check**")
+        p.get_by_label("Mention a teammate").select_option(email)
+        with self.saved("POST", "/comments"):
+            button(p, "Comment").click()
+        expect(p.locator(".comment strong").filter(has_text="Please check")).to_be_visible()
+        self.assertIn("mentioned you", self.api("GET", "/notifications", actor=guest)["content"][0]["message"])
+        button(p, "Edit comment").click()
+        p.get_by_role("textbox", name="Edit comment").fill("Done reviewing")
+        button(p, "Save comment").click()
+        expect(text(p, "Done reviewing")).to_be_visible()
+
+
+
+    def test_status_mapping_and_background_updates(self):
+        p = self.page
+        item = self.issue()
+        self.visit(self.project + "/settings")
+        with self.saved():
+            p.get_by_label("Status for " + self.columns[0]["name"], exact=True).select_option("DONE")
+        self.assertEqual(self.api("GET", self.issues + "/" + str(item["id"]))["status"], "DONE")
+        self.visit(self.project + "/board")
+        expect(text(p, "First card")).to_be_visible()
+        self.issue("From another browser")
+        expect(text(p, "From another browser")).to_be_visible(timeout=15000)
+
 
 
 if __name__ == "__main__":

@@ -35,19 +35,25 @@ func (r *request) enqueue(kind, aggregate string, id, key int64, payload object)
  VALUES($1,$2,$3,$4,$5,$6,$7,'PENDING',0,now())`, r.topic, kind, aggregate, eventID(id), eventID(r.org), strconv.FormatInt(key, 10), payload)
 }
 
-func kafkaClient(topic string, consume bool) *kgo.Client {
-	brokers := strings.Split(os.Getenv("KAFKA_BOOTSTRAP_SERVERS"), ",")
+type Broker struct{ Servers, Topic, Protocol, Mechanism, Username, Password string }
+
+func envBroker() Broker {
+	return Broker{os.Getenv("KAFKA_BOOTSTRAP_SERVERS"), env("KAFKA_TOPIC_ORG_EVENTS", "org.events"), env("KAFKA_SECURITY_PROTOCOL", "PLAINTEXT"), env("KAFKA_SASL_MECHANISM", "PLAIN"), os.Getenv("KAFKA_SASL_USERNAME"), secret("KAFKA_SASL_PASSWORD")}
+}
+func (b Broker) client(consume bool) (*kgo.Client, error) {
+	topic := b.Topic
+	brokers := strings.Split(b.Servers, ",")
 	for i, s := range brokers {
 		brokers[i] = strings.TrimSpace(s)
 		if brokers[i] == "" {
-			log.Fatal("Set KAFKA_BOOTSTRAP_SERVERS")
+			return nil, errors.New("Set KAFKA_BOOTSTRAP_SERVERS")
 		}
 	}
 	opts := []kgo.Opt{kgo.SeedBrokers(brokers...), kgo.ClientID(env("KAFKA_CLIENT_ID", "workly-backend")), kgo.AllowAutoTopicCreation()}
 	if consume {
 		opts = append(opts, kgo.ConsumerGroup(env("KAFKA_CONSUMER_GROUP_ID", "workly-notifications")), kgo.ConsumeTopics(topic), kgo.AutoCommitMarks())
 	}
-	proto := strings.ToUpper(env("KAFKA_SECURITY_PROTOCOL", "PLAINTEXT"))
+	proto := strings.ToUpper(b.Protocol)
 	switch proto {
 	case "SSL", "SASL_SSL":
 		cfg := &tls.Config{MinVersion: tls.VersionTLS12}
@@ -55,21 +61,21 @@ func kafkaClient(topic string, consume bool) *kgo.Client {
 			pem, err := os.ReadFile(path)
 			cfg.RootCAs = x509.NewCertPool()
 			if err != nil || !cfg.RootCAs.AppendCertsFromPEM(pem) {
-				log.Fatal("Cannot load KAFKA_CA_FILE")
+				return nil, errors.New("Cannot load KAFKA_CA_FILE")
 			}
 		}
 		opts = append(opts, kgo.DialTLSConfig(cfg))
 	case "PLAINTEXT", "SASL_PLAINTEXT":
 	default:
-		log.Fatal("Invalid KAFKA_SECURITY_PROTOCOL")
+		return nil, errors.New("Invalid KAFKA_SECURITY_PROTOCOL")
 	}
 	if strings.HasPrefix(proto, "SASL_") {
-		user, pass := os.Getenv("KAFKA_SASL_USERNAME"), secret("KAFKA_SASL_PASSWORD")
+		user, pass := b.Username, b.Password
 		if user == "" || pass == "" {
-			log.Fatal("Set Kafka SASL username and password")
+			return nil, errors.New("Set Kafka SASL username and password")
 		}
 		auth := scram.Auth{User: user, Pass: pass}
-		switch strings.ToUpper(env("KAFKA_SASL_MECHANISM", "PLAIN")) {
+		switch strings.ToUpper(b.Mechanism) {
 		case "PLAIN":
 			opts = append(opts, kgo.SASL(plain.Auth{User: user, Pass: pass}.AsMechanism()))
 		case "SCRAM-SHA-256":
@@ -77,14 +83,10 @@ func kafkaClient(topic string, consume bool) *kgo.Client {
 		case "SCRAM-SHA-512":
 			opts = append(opts, kgo.SASL(auth.AsSha512Mechanism()))
 		default:
-			log.Fatal("Unsupported Kafka SASL mechanism")
+			return nil, errors.New("Unsupported Kafka SASL mechanism")
 		}
 	}
-	client, err := kgo.NewClient(opts...)
-	if err != nil {
-		log.Fatal(err)
-	}
-	return client
+	return kgo.NewClient(opts...)
 }
 
 func (a *app) publish(ctx context.Context, client *kgo.Client) {

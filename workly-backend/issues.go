@@ -4,7 +4,7 @@ import (
 	"slices"
 )
 
-const issueQuery = `SELECT i.id,i.project_id,i.column_id,i.title,i.description,i.priority,i.status,
+const issueQuery = `SELECT i.id,i.project_id,i.column_id,i.title,i.description,i.kind,i.parent_id,i.blocker_id,i.archived,i.priority,i.status,
  i.reporter_user_id reporter_id,i.assignee_user_id assignee_id,i.story_points,i.due_date::text,i.sprint_id,
  i.order_index,i.created_at,i.updated_at,
  coalesce((SELECT jsonb_agg(jsonb_build_object('id',l.id,'projectId',l.project_id,'name',l.name,'color',l.color,'createdAt',l.created_at) ORDER BY l.name)
@@ -25,21 +25,27 @@ func (r *request) issues() any {
 		return r.one(issueQuery+"AND i.id=$2", r.project, r.issue)
 	}
 	query := r.URL.Query()
+	var columnID, filter any
 	if raw := query.Get("columnId"); raw != "" {
 		id := parseID(raw)
 		r.column(id)
-		if s := query.Get("status"); s != "" {
-			return r.rows(issueQuery+"AND i.column_id=$2 AND i.status=$3 ORDER BY i.order_index,i.id", r.project, id, status(s))
-		}
-		return r.rows(issueQuery+"AND i.column_id=$2 ORDER BY i.order_index,i.id", r.project, id)
+		columnID = id
 	}
-	if s := query.Get("status"); s != "" {
-		return r.rows(issueQuery+"AND i.status=$2 ORDER BY i.created_at DESC,i.id DESC", r.project, status(s))
+	if raw := query.Get("status"); raw != "" {
+		filter = status(raw)
 	}
-	return r.rows(issueQuery+"ORDER BY i.created_at DESC,i.id DESC", r.project)
+	order := "i.created_at DESC,i.id DESC"
+	if columnID != nil {
+		order = "i.order_index,i.id"
+	}
+	return r.rows(issueQuery+`AND i.archived=$2 AND ($3::bigint IS NULL OR i.column_id=$3) AND ($4::text IS NULL OR i.status=$4) ORDER BY `+order,
+		r.project, query.Get("archived") == "true", columnID, filter)
 }
 
 type issueInput struct {
+	Kind                                                       *string
+	ParentID, BlockerID                                        *int64
+	Archived                                                   *bool
 	Title, Description, Priority, Status, DueDate              *string
 	ColumnID, AssigneeID, SprintID                             *int64
 	StoryPoints                                                *int32
@@ -50,6 +56,10 @@ type issueInput struct {
 func (r *request) saveIssue() {
 	var in issueInput
 	r.decode(&in)
+	r.writeIssue(in)
+}
+
+func (r *request) writeIssue(in issueInput) {
 	optional(in.Title, 2, 200)
 	if in.Status != nil {
 		status(*in.Status)
@@ -61,6 +71,11 @@ func (r *request) saveIssue() {
 	date(in.DueDate)
 	if in.ColumnID != nil {
 		r.column(*in.ColumnID)
+		if mapped, ok := r.one("SELECT mapped_status FROM columns WHERE id=$1", in.ColumnID)["mappedStatus"].(string); ok {
+			in.Status = &mapped
+		}
+	} else if in.Status != nil && r.issue != 0 {
+		require(!r.exists("SELECT 1 FROM columns c JOIN issues i ON c.id=i.column_id WHERE i.id=$1 AND c.mapped_status<>$2", r.issue, in.Status), 400, "Move to a column with this status")
 	}
 	if in.SprintID != nil {
 		r.one("SELECT id FROM sprints WHERE project_id=$1 AND id=$2", r.project, in.SprintID)
@@ -69,6 +84,7 @@ func (r *request) saveIssue() {
 	if in.AssigneeID != nil {
 		assignee = r.one("SELECT u.name FROM project_members m JOIN users u ON u.id=m.user_id WHERE m.project_id=$1 AND m.user_id=$2", r.project, in.AssigneeID)["name"].(string)
 	}
+	notify := r.issue == 0
 	if r.issue == 0 {
 		require(in.Title != nil && in.ColumnID != nil, 400, "Title and columnId required")
 		row := r.one(`INSERT INTO issues(project_id,column_id,title,description,priority,status,reporter_user_id,assignee_user_id,
@@ -89,8 +105,32 @@ func (r *request) saveIssue() {
 			in.Title, in.Description, in.Priority, in.Status, in.ColumnID, in.ClearAssignee, in.AssigneeID, in.ClearStoryPoints, in.StoryPoints,
 			in.ClearDueDate, in.DueDate, in.ClearSprint, in.SprintID, r.issue)
 		if !in.ClearAssignee && in.AssigneeID != nil && prev["assigneeUserId"] != *in.AssigneeID {
+			notify = true
 			r.record("ISSUE_ASSIGNED", "to "+assignee)
 		}
+	}
+	if in.AssigneeID != nil && !in.ClearAssignee && *in.AssigneeID != r.user && notify {
+		r.exec(`INSERT INTO notifications(user_id,type,message,action_event,action_payload,issue_id,created_at)
+        SELECT $1,'ISSUE_ASSIGNED',left('Assigned to you: '||i.title,255),'ISSUE_ASSIGNED',
+        jsonb_build_object('issueId',i.id,'projectId',i.project_id,'issueUrl',format('/app/orgs/%s/projects/%s/issues/%s',$2::bigint,i.project_id,i.id)),i.id,now()
+        FROM issues i WHERE i.id=$3`, *in.AssigneeID, r.org, r.issue)
+	}
+	if in.Kind != nil || in.ParentID != nil || in.BlockerID != nil || in.Archived != nil {
+		if in.Kind != nil {
+			choice(*in.Kind, "Task", "Bug", "Story", "Epic", "Improvement")
+		}
+		for _, target := range []*int64{in.ParentID, in.BlockerID} {
+			if target == nil || *target == 0 {
+				continue
+			}
+			require(r.exists("SELECT 1 FROM issues WHERE project_id=$1 AND id=$2", r.project, *target), 400, "Choose an issue in this project")
+			require(!r.exists(`WITH RECURSIVE chain(id) AS (SELECT $1::bigint UNION
+            SELECT unnest(ARRAY[i.parent_id,i.blocker_id]) FROM issues i JOIN chain c ON c.id=i.id)
+            SELECT 1 FROM chain WHERE id=$2`, *target, r.issue), 409, "This link creates a cycle")
+		}
+		r.exec(`UPDATE issues SET kind=coalesce($2,kind),archived=coalesce($3,archived),
+          parent_id=nullif(coalesce($4,parent_id),0),blocker_id=nullif(coalesce($5,blocker_id),0) WHERE id=$1`,
+			r.issue, in.Kind, in.Archived, in.ParentID, in.BlockerID)
 	}
 	if in.LabelIDs != nil {
 		r.exec("DELETE FROM issue_labels WHERE issue_id=$1", r.issue)
@@ -114,6 +154,9 @@ func (r *request) move() any {
 	next := old["status"].(string)
 	if in.Status != nil {
 		next = status(*in.Status)
+	}
+	if mapped, ok := r.one("SELECT mapped_status FROM columns WHERE id=$1", in.ColumnID)["mappedStatus"].(string); ok {
+		next = mapped
 	}
 	// Renumber only the destination column so adjacent ranks never collide.
 	rows := r.rows("SELECT id FROM issues WHERE column_id=$1 AND id<>$2 ORDER BY order_index,id", in.ColumnID, r.issue)

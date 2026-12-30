@@ -5,7 +5,9 @@ Workly is open-source project management software for small teams and larger org
 - Organize teams into workspaces and manage membership by project.
 - Track issues on customizable boards with priorities, labels, assignees and due dates.
 - Plan sprints, estimate story points and follow progress.
-- Collaborate through comments, subtasks, invitations, notifications and activity history.
+- Link parent issues and blockers, track time, upload files, mention teammates and edit comments.
+- Map columns to progress states, archive and restore issues, and preview CSV imports.
+- Invite by email or link, control membership and transfer ownership. Monitor project changes with automatic refresh.
 
 ## Run Workly
 
@@ -17,9 +19,17 @@ cd workly
 docker compose up -d --build --wait
 ```
 
-Open [Workly](http://localhost:3000) or use `http://<your-server>:3000` on a private network. Register to create your first organization, then create a project. Share invite links with teammates and add accepted members to the relevant projects.
+Open [setup](http://localhost:3000/setup) locally or over HTTPS. From the same Compose project on the VM, read the private operator key.
 
-The default publishes port **3000** on all interfaces. Registration is open and email ownership is not verified. Keep access restricted to trusted users. For a local-only install, prefix the startup command with `WORKLY_BIND=127.0.0.1`. [Read the deployment guide](DEPLOYMENT.md) before exposing the service or upgrading an existing installation.
+```sh
+docker compose exec backend cat /var/lib/workly/setup-key
+```
+
+Paste the key into the setup page. Keep it private, including during screen recordings. Choose bundled or external PostgreSQL, test your mail server and optional Kafka, then create the first workspace owner. New installations default to invite-only. Sign in, create a project and add accepted teammates to it. Reopen `/setup` with the key to manage connectors and access.
+
+**Small VM deployment** — For a team of about 20, start with 2 GB of RAM for light use and leave Kafka off. Docker builds may require more memory. [See the deployment guide for sizing, HTTPS and backups](DEPLOYMENT.md).
+
+Port **3000** binds to all interfaces by default. Limit network access before starting the VM. For a local-only install, prefix startup with `WORKLY_BIND=127.0.0.1`. Existing Go installations retain their earlier signup policy until configured. Back up before upgrading.
 
 ## What runs
 
@@ -28,7 +38,7 @@ The Go API and Next.js web app share one public address. PostgreSQL 16 stores al
 | Setup | Command from the repository root |
 | --- | --- |
 | Bundled PostgreSQL | `docker compose up -d --build --wait` |
-| External PostgreSQL with `DATABASE_URL` | `docker compose -f compose.app.yml up -d --build --wait` |
+| External PostgreSQL via setup or `DATABASE_URL` | `docker compose -f compose.app.yml up -d --build --wait` |
 | Bundled PostgreSQL and Kafka | `docker compose -f docker-compose.yml -f compose.kafka.yml up -d --build --wait` |
 | External PostgreSQL and bundled Kafka | `docker compose -f compose.app.yml -f compose.kafka.yml up -d --build --wait` |
 
@@ -39,7 +49,7 @@ For an existing Kafka cluster, set `KAFKA_BOOTSTRAP_SERVERS` in `.env` and use e
 - [Backend](workly-backend/) uses Go, pgx, bcrypt, JWT and franz-go. Run `go test ./...` and `go vet ./...` from that folder.
 - [Frontend](workly-frontend/README.md) uses Next.js, React and TypeScript.
 - [Swagger UI](http://localhost:3000/swagger-ui/) and the [OpenAPI definition](workly-backend/openapi.json) cover the HTTP API.
-- Run `python3 tests/smoke.py http://127.0.0.1:3000` on a **disposable test instance**. It creates test accounts and projects, exercises all 61 API operations, and checks permissions, token rotation and transaction rollback. Some test data remains. See [the testing guide](tests/README.md) for isolated setup, the 20-account collaboration check and the Chromium suite.
+- Run `python3 tests/smoke.py http://127.0.0.1:3000` on a **disposable test instance**. It creates test accounts and projects, exercises the non-mail API, and checks permissions, token rotation and transaction rollback. Some test data remains. See [the testing guide](tests/README.md) for isolated setup, the 20-account collaboration check and the Chromium suite.
 
 ## License
 

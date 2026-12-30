@@ -8,7 +8,7 @@ Run the following from the cloned repository with Docker and Compose v2.24 or ne
 docker compose up -d --build --wait
 ```
 
-Open `http://localhost:3000` or use the private IP of the server. The first build downloads base images, Go modules and npm packages. No local Java, Go, Node.js or PostgreSQL installation is required.
+Use `http://localhost:3000/setup` from the Docker host or an SSH tunnel. Use HTTPS for remote connections. The first build downloads base images, Go modules and npm packages. No local Java, Go, Node.js or PostgreSQL installation is required.
 
 Only the Go service publishes a port. It handles API routes directly and forwards web pages to the internal Next.js service. Browser requests, including refresh cookies, stay on the same origin. The `init` container generates random secrets once and exits successfully. PostgreSQL, the frontend and the backend keep running.
 
@@ -17,9 +17,25 @@ Only the Go service publishes a port. It handles API routes directly and forward
 - `docker compose up -d --build --wait` applies code or environment changes. Use the same `-f` options on every command if you selected a different stack.
 - The server exposes `/health`, `/swagger-ui/` and `/v3/api-docs`. The internal listener at `backend:8081` serves `/actuator/health`, `/actuator/info`, `/actuator/metrics` and `/actuator/prometheus`. Metrics reflect the Go runtime and PostgreSQL pool. JVM diagnostics and environment dumps are retired.
 
+## First run
+
+The app redirects to `/setup` on a new deployment. A successful Compose health check means the service is reachable. `/health` reports `SETUP` until initialization finishes and `UP` when the app and database are ready.
+
+1. Keep port 3000 private. For a VM, bind to `127.0.0.1`, run `ssh -L 3000:127.0.0.1:3000 user@vm` on your laptop and open `http://localhost:3000/setup`. Alternatively, use a dedicated HTTPS hostname.
+2. Read the operator key on the VM with `docker compose exec backend cat /var/lib/workly/setup-key`. Add the same `-f` and `-p` options used at startup. This key controls the entire instance. Keep it separate from team passwords.
+3. Select bundled PostgreSQL or test an external URL. Enter the public application origin, including scheme and port. This origin is used for invitations. HTTPS enables secure refresh cookies.
+4. Connect your SMTP server and send a test email, or skip mail. Connect Kafka only if your organization needs events. A successful broker check confirms connectivity. Verify publish and consume permissions with a test invitation.
+5. Keep the invitation requirement, close signup, or allow verified signup with SMTP. On a new database, create the first workspace owner with a password of at least 12 characters. Select the existing-users option only for an existing Workly database. Sign in, create a project, invite colleagues and grant project access.
+
+Reopen `/setup` with the operator key to change the public address, mail, Kafka or registration. Saved credentials are never sent back to the browser. Choose **Keep current** to retain a connector. Run `docker compose restart backend` after saving changes to an existing installation. The wizard locks the database after installation. Changing storage needs a planned export and restore.
+
+The `instance` volume contains the operator key and `settings.json`. Saved connector secrets are **plaintext on the server**, protected by file permissions. Limit server and Docker access, use encrypted disks and encrypt off-site backups. To rotate the operator key, run `docker compose exec backend sh -ec 'umask 077; cd /var/lib/workly; head -c 36 /dev/urandom | base64 > key.new; mv key.new setup-key'`. The previous key stops working immediately. Never put a key in a URL, issue or screenshot.
+
 ## Team access
 
-The default binds HTTP to all interfaces on port 3000. Restrict access with a private network, VPN or authenticated gateway. **Registration is open.** Workly matches invitations by account email without verifying mailbox ownership. Give access only to trusted people. Invite links and in-app notifications work without an email provider. Send links to the intended colleagues yourself.
+New installations default to invitation links tied to the recipient address. Without SMTP, deliver the link privately. Possession of the link and knowledge of the address are sufficient to register. Self-service recovery is unavailable in that mode. Existing users can still change passwords and sign out on all devices from Profile. Closed registration lets existing accounts sign in.
+
+Workly generates single-use signup and reset codes locally. They expire after 15 minutes. Configure a reachable SMTP host with STARTTLS or TLS from connection start, an authorized sender and optional credentials. A private relay without TLS supports anonymous delivery only. The customer supplies the outbound mail server. Workly does not install a mail transfer agent. Queued messages live in PostgreSQL until delivery or five unsuccessful attempts. Check backend logs for failed jobs. Monitor the inbox when testing delivery.
 
 For a reverse proxy on the same machine, put the following in `.env`, point your HTTPS proxy at `http://127.0.0.1:3000` and preserve the request host. Route the entire origin, including `/auth`, `/orgs` and `/config`, to Workly. Use a dedicated hostname.
 
@@ -33,7 +49,7 @@ Use secure cookies only over HTTPS. Leave `API_BASE_URL` unset for the bundled w
 
 ## External PostgreSQL
 
-Create an empty database or use a tested copy of the current Workly database. The application role needs to create the baseline tables and indexes and read and write data. Use PostgreSQL 16 for parity with the bundled database. Set this in `.env`, replacing the example values.
+Create an empty database or use a tested copy of the current Workly database. The application role needs to create the baseline tables and indexes and read and write data. Use PostgreSQL 16 for parity with the bundled database. Enter the URL on the database page, or set it in `.env` before installation. The wizard accepts a URL with a user, a database and only `sslmode=verify-full` or `sslmode=disable`. Reserve the latter for isolated private networks. Compose-managed connections are locked in setup.
 
 ```dotenv
 DATABASE_URL='postgresql://workly:ENCODED_PASSWORD@db.example.org:5432/workly?sslmode=verify-full'
@@ -45,7 +61,7 @@ Percent-encode special characters in URL credentials. You can also put `DB_USERN
 docker compose -f compose.app.yml up -d --build --wait
 ```
 
-This omits the local PostgreSQL service. The default file also honors an external URL but still starts its own unused PostgreSQL container. To switch databases, back up and transfer the data first. Changing the URL alone does not copy records.
+This omits the local PostgreSQL service. The default file also honors an external URL but still starts its own unused PostgreSQL container. To switch databases, back up and transfer the data first. Changing the URL alone does not copy records. A URL saved by the wizard takes precedence over environment variables. If it becomes unreachable, repair the database first. To rotate saved credentials offline, stop the backend. Use `docker compose run --rm --no-deps --entrypoint sh backend` and edit `/var/lib/workly/settings.json` inside the container. Keep mode 0600 and the existing JSON keys. Restart and check health. Never delete the instance volume to reset a connection.
 
 ## Optional Kafka
 
@@ -84,6 +100,22 @@ Append `-f compose.ca.yml` after the selected base file and before `up`. Keep br
 
 ## Backups and upgrades
 
+### Scheduled backups
+
+From a running installation, run `sh scripts/backup.sh /private/backup/path`. Use an absolute path on protected storage outside the checkout. It creates a timestamped private directory, validates the PostgreSQL dump catalog and archives the instance settings, operator key and local `.env` if present. It omits generated JWT and database passwords. A logical restore can generate new ones. For external storage, schedule database backups separately and run `COMPOSE_FILE=compose.app.yml sh scripts/backup.sh /private/backup/path --settings-only`. The script refuses to dump unused local storage.
+
+For a daily backup, add this line to the Docker operator’s crontab, adjust paths and make Docker available on its PATH.
+
+```cron
+15 2 * * * cd /opt/workly && sh scripts/backup.sh /srv/private/workly-backups
+```
+
+Check failures, monitor free space and rotate snapshots after off-site verification. Retention is operator-managed. To recover on a fresh VM, restore `workly.dump` as below, use a new operator key and select **Keep users from an existing Workly database**. Reconnect services in setup. Alternatively, restore trusted instance files while the backend is stopped and preserve UID 10001. Check that saved URLs point to the intended environment before enabling service. Restored mail and event queues may retry delivery. Isolate test restores from real connectors.
+
+### Manual recovery and upgrades
+
+Back up before upgrades. Startup applies numbered SQL migrations once under a PostgreSQL lock. Check `workly_migrations` for applied versions. The default `WORKLY_SETUP=auto` preserves existing Go installations that already have generated credentials. Their previous open signup remains active until an operator visits `/setup` and saves a policy. To gate an upgrade before the first request, set `WORKLY_SETUP=required` and select existing users. Saved settings win over setup mode. Reserve `WORKLY_SETUP=off` for isolated tests.
+
 For bundled PostgreSQL, take a logical backup to protected storage outside the checkout and verify that it restores to an empty test database. For managed PostgreSQL, use your provider’s backup and restore facilities.
 
 ```sh
@@ -107,5 +139,11 @@ docker compose up -d --build --wait
 5. Start the selected stack and check login, organization membership, a board, an issue and notifications. Run the automated smoke suite only against a disposable copy. If rollback is needed, stop the new deployment, restore the verified pre-upgrade backup and start the previous release with its original configuration.
 
 ## Capacity
+
+For light use by about 20 employees, target 2 GB RAM with Docker on a dedicated Linux VM. Start with 20 GB of free disk and adjust to attachment volume and backup retention. Leave Kafka off or connect an external broker. The 2 GB target applies to running Workly. Docker may need additional memory while building Next.js and Go. On a small VM, build the images one at a time with `docker compose build backend && docker compose build frontend`, then run `docker compose up -d --wait`.
+
+Defaults limit the API to 320 MiB, Next.js to 448 MiB and PostgreSQL to 512 MiB. Their combined ceiling is 1,280 MiB. Docker, the OS, a reverse proxy and filesystem cache need additional space. The API uses eight database connections. Docker keeps up to three 10 MB log files per long-running default service. Check `docker stats`, disk space and `docker compose ps` with your team’s data. Increase memory limits in `.env` as needed. These are sizing targets, not concurrency guarantees.
+
+Files up to 3 MiB live in PostgreSQL and are included in database backups. CSV exports cover active issues and total minutes. Imports create up to 500 issues per 1 MiB file and do not restore history, files or time entries. Use a database dump for full recovery. Visible workspaces check for project changes every five seconds.
 
 The default runs a single app stack and a single database. Measure memory, CPU, disk and database connection usage under your workload. For higher availability use managed infrastructure, backups with restore testing and a deployment plan appropriate to your organization. A single VM remains a single point of failure.

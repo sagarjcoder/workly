@@ -1,0 +1,237 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Set up Workly</title>
+<style>
+*{box-sizing:border-box}
+:root{font:15px/1.5 system-ui,sans-serif;color:#142d38;background:#f2f5f6;--accent:#0e5a73;--line:#d7e1e5;--muted:#516671}
+body{margin:0;min-height:100vh;display:grid;grid-template-columns:minmax(250px,26%) 1fr}
+aside{display:flex;flex-direction:column;background:#10242d;color:white;padding:52px clamp(24px,3.6vw,74px)}
+header{font-size:24px;font-weight:680;letter-spacing:-.8px;display:flex;align-items:center;gap:11px}
+header b{display:grid;place-items:center;width:35px;height:35px;background:#fff;color:#10242d;border-radius:9px;font-size:22px}
+ol{list-style:none;padding:0;margin:64px 0;display:grid;gap:26px}
+li{display:flex;gap:13px;align-items:center;color:#aec1ca;font-size:14px;font-weight:500}
+li span{width:30px;height:30px;border:1px solid #415863;border-radius:50%;display:grid;place-items:center;font-variant-numeric:tabular-nums}
+li.current{color:white}
+.current span{color:#10242d;background:#9bdded;border-color:#9bdded;font-weight:700}
+.past span{color:#9bdded;border-color:#38839c}
+aside footer{margin-top:auto;color:#a4bac6;font-size:13px}
+aside strong{display:block;color:#e3eef3;font-weight:550;margin-bottom:5px}
+main{width:min(680px,100%);min-width:0;padding:clamp(32px,7vh,86px) 30px;margin:0 auto}
+small,.hint{display:block;color:var(--muted);font-size:13px;font-weight:400}
+#step{font-size:11px;letter-spacing:1.6px;font-weight:700;text-transform:uppercase;color:var(--accent)}
+h1{font-size:clamp(25px,3vw,34px);letter-spacing:-1.25px;line-height:1.14;margin:13px 0}
+p{color:var(--muted);margin:0 0 24px}
+.box{display:grid;gap:17px;padding:24px;border:1px solid var(--line);border-radius:13px;background:white;margin-top:16px;box-shadow:0 2px 3px #10242d04;min-width:0}
+label{display:grid;gap:6px;font-weight:600;font-size:14px;min-width:0}
+input,select,button{font:inherit;font-size:14px;color:inherit;min-width:0;background:white;border:1px solid #bacbd2;padding:10px 12px;border-radius:7px}
+input,select{width:100%;font-weight:400}
+input[type=checkbox]{width:18px;height:18px;accent-color:var(--accent)}
+:focus-visible{outline:3px solid #8cceda;outline-offset:2px}
+button{cursor:pointer;font-weight:600;justify-self:start}
+button:hover{background:#e8f2f5}
+button:disabled{opacity:.6;cursor:wait}
+#next{background:var(--accent);border-color:var(--accent);color:white;padding-inline:21px;margin-left:auto}
+#next:hover{background:#0d485d}
+nav,.row,.head{display:flex;align-items:center;gap:10px}
+nav{margin:24px 0}
+.head{font-size:16px;font-weight:650}
+.head svg{width:23px;height:23px;fill:none;stroke:var(--accent);stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+.head em{margin-left:auto;font:500 12px system-ui;color:#19624e;background:#e4f5eb;padding:4px 9px;border-radius:20px}
+.grid,.sub{display:grid;gap:15px;min-width:0}
+.grid{grid-template-columns:1fr 1fr}
+code{display:block;padding:13px 15px;color:#e4f7ff;background:#183644;border-radius:7px;font:13px/1.7 monospace;overflow-wrap:anywhere;user-select:all}
+#message,.warning{border-radius:8px;margin-top:16px;padding:13px 16px;background:#dff4ed;color:#165440;font-size:14px}
+#message.bad,.warning{background:#fff1dd;color:#85410a}
+#message:empty,[hidden]{display:none!important}
+@media(max-width:760px){body{display:block}aside{padding:16px 22px}header{font-size:21px}ol{display:flex;gap:10px;margin:16px 0 0}li{font-size:0;gap:0}li.current{font-size:13px;gap:7px}li span{font-size:12px;width:23px;height:23px}aside footer{display:none}main{padding:26px 18px}.box{padding:17px}.grid{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<aside>
+<header><b>W</b>Workly</header>
+<ol id="steps"></ol>
+<footer><strong>Self-hosted edition</strong>Settings stay on your server. You can change service connections later at /setup.</footer>
+</aside>
+<main>
+<div id="step"></div>
+<form id="wizard" autocomplete="off">
+<section>
+<h1>Set up your server</h1>
+<p>Connect your services and prepare a workspace for your team.</p>
+<div class="warning" id="insecure" hidden>Use HTTPS or an SSH tunnel before entering credentials. This connection is unencrypted.</div>
+<div class="box">
+<label>1. Run this command on the VM
+<small>From the Workly folder, copy the private operator key. Keep it with your server credentials.</small></label>
+<code>docker compose exec backend cat /var/lib/workly/setup-key</code>
+<small>If you started with a custom Compose file, use the same -f options after docker compose.</small>
+<label>2. Paste your operator key<input type="password" id="key" placeholder="Operator key" required autocomplete="off"></label>
+</div>
+</section>
+<section hidden>
+<h1>Choose your database</h1>
+<p>Workly stores projects, accounts and notifications in PostgreSQL.</p>
+<div class="box">
+<div class="head"><svg viewBox="0 0 24 24"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 4 16 4 16 0V5M4 12c0 4 16 4 16 0"/></svg>PostgreSQL<em>Required</em></div>
+<label>Connection<select id="db"><option value="local">Use bundled PostgreSQL</option><option value="custom">Connect my own PostgreSQL server</option><option value="saved">Use configured connection</option></select></label>
+<div id="dbHint" class="hint"></div>
+<label id="urlField" hidden>PostgreSQL URL<input id="dsn" type="password" placeholder="postgresql://user:password@host:5432/workly?sslmode=verify-full" required>
+<small>Use an empty, dedicated database or an existing Workly database. Encode special characters. Only sslmode is accepted as a URL option.</small></label>
+<button type="button" data-check="database">Test database</button>
+</div>
+<div class="box"><label>Workly address<input type="url" id="site" required><small>Use the address teammates will open. Workly uses this for invitation links. HTTPS enables secure cookies.</small></label></div>
+</section>
+<section hidden>
+<h1>Connect your services</h1>
+<p>For a 20-person team, PostgreSQL handles the inbox and background jobs. Leave Kafka off unless you already use it.</p>
+<div class="box">
+<div class="head"><svg viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="m3 6 9 7 9-7"/></svg>Outgoing mail</div>
+<label>SMTP connection<select id="mail"><option value="off">Off · Share invitation links manually</option><option value="on">Use my SMTP server</option><option value="keep" hidden>Keep current SMTP settings</option></select></label>
+<small>Workly generates verification codes locally. Your SMTP server delivers invitations, signup codes and password resets.</small>
+<div id="smtpFields" class="sub" hidden>
+<div class="grid"><label>SMTP host<input id="host" required placeholder="smtp.example.com"></label><label>Port<input type="number" min="1" max="65535" id="port" value="587" required></label></div>
+<label>Transport<select id="security"><option value="starttls">STARTTLS</option><option value="tls">TLS from connection start</option><option value="relay">Private relay · No TLS or login</option></select></label>
+<div class="grid" id="login"><label>SMTP username<input id="user"></label><label>SMTP password<input type="password" id="pass"></label></div>
+<label>Sender address<input id="from" type="email" required placeholder="workly@example.com"></label>
+</div>
+<div id="testMail" class="sub" hidden><label>Test recipient<input id="recipient" type="email" placeholder="you@example.com"></label>
+<button type="button" data-check="smtp">Send test email</button></div>
+</div>
+<div class="box">
+<div class="head"><svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="3"/><circle cx="18" cy="5" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8 10 7-4M8 14l7 4"/></svg>Event streaming</div>
+<label>Kafka connection<select id="broker"><option value="off">Off · Use the built-in inbox</option><option value="on">Connect a Kafka cluster</option><option value="keep" hidden>Keep current Kafka settings</option><option value="env" hidden>Managed by Compose</option></select></label>
+<div class="sub" id="brokerFields" hidden>
+<label>Bootstrap servers<input id="servers" required placeholder="broker1:9092,broker2:9092"></label>
+<label>Event topic<input id="topic" required value="org.events"><small>Use a dedicated private topic. Events can include invitation tokens and comment text.</small></label>
+<label>Security<select id="protocol"><option>SSL</option><option>SASL_SSL</option><option>PLAINTEXT</option></select></label>
+<div class="sub" id="sasl" hidden>
+<label>Authentication<select id="mechanism"><option>SCRAM-SHA-512</option><option>SCRAM-SHA-256</option><option>PLAIN</option></select></label>
+<div class="grid"><label>Kafka username<input id="kuser" required></label><label>Kafka password<input id="kpass" required type="password"></label></div>
+</div>
+<button type="button" data-check="kafka">Test broker</button>
+</div>
+</div>
+</section>
+<section hidden>
+<h1 id="accessTitle">Create your workspace</h1>
+<p>Choose who can join this Workly server.</p>
+<div class="box">
+<label>New accounts<select id="policy"><option value="invite">Invitation required</option><option value="closed">Disable registration</option><option value="open">Open signup with verified email</option></select></label>
+<small id="policyHint"></small>
+<label class="row" id="useExisting"><input type="checkbox" id="existing">Keep users from an existing Workly database</label>
+<div id="ownerFields" class="sub">
+<label>Workspace name<input id="workspace" required minlength="2" maxlength="80" placeholder="Your company"></label>
+<div class="grid"><label>Owner name<input id="owner" required minlength="2" maxlength="80"></label><label>Owner email<input id="email" type="email" required></label></div>
+<label>Owner password<input type="password" id="password" autocomplete="new-password" required minlength="12" maxlength="72"><small>Use at least 12 characters. This creates the first workspace owner.</small></label>
+</div>
+</div>
+</section>
+<section hidden><h1 id="finished"></h1><p id="summary"></p><code id="restart" hidden>docker compose restart backend</code></section>
+<div id="message" role="status" aria-live="polite"></div>
+<nav><button id="back" type="button">Back</button><button id="next" type="submit">Continue</button></nav>
+</form>
+</main>
+<script>
+const $=id=>document.getElementById(id),val=id=>$(id).value.trim()
+const names=['Server','Database','Connectors','Access'],pages=[...document.querySelectorAll('section')]
+let page=0,config={},busy=false
+$('steps').innerHTML=names.map((name,i)=>'<li><span>'+(i+1)+'</span>'+name+'</li>').join('')
+$('insecure').hidden=window.isSecureContext
+function message(text,bad=false){$('message').className=bad?'bad':'';$('message').textContent=text}
+function sync(){
+ $('urlField').hidden=val('db')!=='custom'
+ $('dbHint').textContent=val('db')==='local'?'Recommended for one VM. Your data stays in a Docker volume.':val('db')==='saved'?'Database changes require a backup and a planned migration.':'Use a database reachable from the backend container. Switching databases does not copy data.'
+ $('smtpFields').hidden=val('mail')!=='on'
+ $('testMail').hidden=val('mail')==='off'
+ $('login').hidden=val('security')==='relay'
+ $('brokerFields').hidden=val('broker')!=='on'
+ $('sasl').hidden=val('protocol')!=='SASL_SSL'
+ $('policy').options[2].disabled=val('mail')==='off'
+ if(val('mail')==='off' && val('policy')==='open')$('policy').value='invite'
+ $('policyHint').textContent=val('mail')==='off'?'Without SMTP, share links privately. Email verification and self-service password recovery are unavailable.':'Workly will require a one-time email code to register.'
+ $('useExisting').hidden=!config.first
+ $('ownerFields').hidden=!config.first || $('existing').checked
+ for(const input of document.querySelectorAll('input,select')) input.disabled=!!input.closest('[hidden]') || (input.id==='broker' && config.brokerEnv) || (input.id==='db' && (!config.first||config.external||!config.bundled))
+}
+function show(n){
+ page=n; pages.forEach((el,i)=>el.hidden=i!==n)
+ document.querySelectorAll('li').forEach((li,i)=>{li.className=i===n?'current':i<n?'past':'';li.firstChild.textContent=i<n?'✓':i+1})
+ $('step').textContent=n===4?'Configuration saved':'Step '+(n+1)+' of 4'
+ $('back').hidden=n===0||n===4
+ $('next').textContent=n===4?'Open Workly':n===3?(config.first?'Finish setup':'Save changes'):'Continue'
+ sync();message('');window.scrollTo(0,0)
+}
+function body(){
+ const auth=val('security')!=='relay',sasl=val('protocol')==='SASL_SSL'
+ return {database:val('db')==='custom'?val('dsn'):'',site:val('site').replace(/\/+$/,''),registration:val('policy'),
+ keepMail:val('mail')==='keep',keepKafka:val('broker')==='keep',
+ mail:val('mail')==='on'?{host:val('host'),port:val('port'),security:val('security'),from:val('from'),username:auth?val('user'):'',password:auth?$('pass').value:''}:{},
+ kafka:val('broker')==='on'?{servers:val('servers'),topic:val('topic'),protocol:val('protocol'),mechanism:val('mechanism'),username:sasl?val('kuser'):'',password:sasl?$('kpass').value:''}:{},
+ existing:$('existing').checked,workspace:val('workspace'),owner:val('owner'),email:val('email'),password:$('password').value}
+}
+async function call(action){
+ const data=action==='unlock'?{}:body()
+ if(action==='smtp')data.email=val('recipient')
+ const res=await fetch('/setup?action='+action,{method:'POST',headers:{'Content-Type':'application/json','X-Workly-Key':val('key')},body:JSON.stringify(data)})
+ if(!res.ok)throw new Error((await res.text()).slice(0,300))
+ return res.json()
+}
+async function run(task){
+ if(busy)return
+ busy=true; message('Checking your settings…')
+ for(const b of document.querySelectorAll('button'))b.disabled=true
+ try{await task()}catch(e){message(e.message,true)}
+ finally{busy=false;for(const b of document.querySelectorAll('button'))b.disabled=false}
+}
+$('wizard').oninput=()=>message('')
+$('wizard').onchange=e=>{if(e.target.id==='security')$('port').value=({tls:465,starttls:587,relay:25})[val('security')];sync()}
+$('back').onclick=()=>show(page-1)
+document.querySelectorAll('[data-check]').forEach(b=>b.onclick=()=>run(async()=>{
+ const check=b.dataset.check
+ await call(check);message({smtp:'Test message accepted by your SMTP server. Check the recipient inbox.',database:'Connected to PostgreSQL. Schema permissions confirmed.',kafka:'Kafka broker responded.'}[check])
+}))
+$('wizard').onsubmit=e=>{
+ e.preventDefault()
+ if(page===4){location.href='/login';return}
+ run(async()=>{
+ if(page===0){
+  config=await call('unlock')
+  $('site').value=config.site||location.origin
+  $('db').value=!config.first||config.external?'saved':config.bundled?'local':'custom'
+  $('db').options[2].hidden=!!config.first && !config.external
+  if(config.mail){$('mail').options[2].hidden=false;$('mail').value='keep'}
+  if(config.broker){$('broker').options[2].hidden=false;$('broker').value='keep'}
+  if(config.brokerEnv){$('broker').options[3].hidden=false;$('broker').value='env'}
+  $('policy').value=config.policy||'invite'
+  if(!config.first)$('accessTitle').textContent='Manage access'
+ }
+ if(page===1)await call('database')
+ if(page===2 && val('broker')==='on')await call('kafka')
+ if(page===3){
+  await call('save')
+  $('finished').textContent=config.first?'Starting Workly…':'Changes saved'
+  $('summary').textContent=config.first?'Sign in with the workspace owner account to invite teammates.':'Restart the backend from your Workly folder to apply the new settings.'
+  $('restart').hidden=config.first
+  $('wizard').reset()
+  $('key').value=''
+  if(config.first){
+   let ready=false
+   for(let i=0;i<30;i++){
+    await new Promise(resolve=>setTimeout(resolve,500))
+    try{const r=await fetch('/health',{cache:'no-store'});if((await r.json()).status==='UP'){ready=true;break}}catch{}
+   }
+   if(ready)$('finished').textContent='Your server is ready'
+   else {
+    $('finished').textContent='Settings saved'
+    $('summary').textContent='The application is still starting. Check docker compose logs backend if it stays unavailable.'
+   }
+  }
+ }
+ show(page+1)
+ })
+}
+show(0)
+</script>
+</body></html>

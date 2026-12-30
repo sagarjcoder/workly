@@ -1,6 +1,10 @@
 "use client";
 
 import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { IssueTools } from "./issue-tools";
+import { apiRequest } from "@/lib/api";
+import { useProjectMembers } from "@/hooks/use-queries";
 import { Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import {
@@ -107,6 +111,16 @@ export function IssueProperties({ issue }: { issue: IssueResponse }) {
   );
 }
 
+// Render a small Markdown subset as text nodes. No user HTML is parsed.
+function Formatted({ text }: { text: string }) {
+  return <p className="whitespace-pre-wrap break-words">{text.split(/(\*\*[^*\n]+\*\*|\*[^*\n]+\*|`[^`\n]+`)/g).map((s, i) => {
+    if (i % 2 === 0) return s;
+    if (s.startsWith("**")) return <strong key={i}>{s.slice(2, -2)}</strong>;
+    if (s.startsWith("`")) return <code className="bg-surface rounded px-1" key={i}>{s.slice(1, -1)}</code>;
+    return <em key={i}>{s.slice(1, -1)}</em>;
+  })}</p>;
+}
+
 export function IssueBody({ issue }: { issue: IssueResponse }) {
   const { orgId } = useWorkspace();
   const { edit } = useIssueActions(orgId);
@@ -119,6 +133,10 @@ export function IssueBody({ issue }: { issue: IssueResponse }) {
         value={issue.description ?? ""}
         onSave={(description) => void edit([issue], { description })}
       />
+      {issue.description && /[*`]/.test(issue.description) && (
+        <details><summary className="text-muted cursor-pointer">Preview description</summary><Formatted text={issue.description} /></details>
+      )}
+      <IssueTools issue={issue} />
       <Subtasks issue={issue} />
       <Comments issue={issue} />
     </div>
@@ -168,6 +186,20 @@ function Comments({ issue }: { issue: IssueResponse }) {
   const { orgId, userId } = useWorkspace();
   const ids = { orgId, projectId: issue.projectId, issueId: issue.id };
   const { data: comments = [] } = useComments(ids);
+  const { data: people = [] } = useProjectMembers(orgId, issue.projectId);
+  const client = useQueryClient();
+  const [editing, setEditing] = useState<{ id: number; body: string }>();
+  const update = useMutation({
+    mutationFn: (draft: { id: number; body: string }) => apiRequest(
+      `/orgs/${orgId}/projects/${issue.projectId}/issues/${issue.id}/comments/${draft.id}`,
+      { method: "PUT", body: JSON.stringify({ body: draft.body.trim() }) }
+    ),
+    onError: (error) => toast.error(error.message),
+    onSuccess: () => {
+      setEditing(undefined);
+      void client.invalidateQueries({ queryKey: ["comments", orgId, issue.projectId, issue.id] });
+    },
+  });
   const add = useAddComment();
   const remove = useDeleteComment();
   const confirm = useConfirm();
@@ -214,7 +246,16 @@ function Comments({ issue }: { issue: IssueResponse }) {
                 </button>
               )}
             </div>
-            <p>{c.body}</p>
+            {editing?.id === c.id ? <div className="grid gap-1">
+              <textarea className="input" aria-label="Edit comment" maxLength={10000} value={editing.body} onChange={(e) => setEditing({ id: c.id, body: e.target.value })} />
+              <div className="row">
+                <button className="btn" disabled={!editing.body.trim() || update.isPending} onClick={() => update.mutate(editing)}>Save comment</button>
+                <button className="btn" onClick={() => setEditing(undefined)}>Cancel</button>
+              </div>
+            </div> : <>
+              <Formatted text={c.body} />
+              {c.authorId === userId && <button className="text-muted text-xs" aria-label="Edit comment" onClick={() => setEditing(c)}>Edit</button>}
+            </>}
           </div>
         </div>
       ))}
@@ -240,7 +281,16 @@ function Comments({ issue }: { issue: IssueResponse }) {
             }
           }}
         />
-        <button className="btn" disabled={!body.trim() || add.isPending}>Comment</button>
+        <div className="row w-full flex-wrap">
+          <small className="text-muted">**Bold** · *Italic* · `Code`</small>
+          <select className="btn ml-auto max-w-36" aria-label="Mention a teammate" value="" onChange={(e) => {
+            if (e.target.value) setBody((body.trimEnd() ? body.trimEnd() + " " : "") + "@" + e.target.value + " ");
+          }}>
+            <option value="">@ Mention</option>
+            {people.filter((m) => m.userId !== userId).map((m) => <option key={m.userId} value={m.userEmail}>{m.userName}</option>)}
+          </select>
+          <button className="btn" disabled={!body.trim() || body.length > 10000 || add.isPending}>Comment</button>
+        </div>
       </form>
     </section>
   );

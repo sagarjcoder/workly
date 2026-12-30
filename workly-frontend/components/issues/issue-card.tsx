@@ -33,7 +33,7 @@ export function IssueCard({ issue, dragging, onDragStart, onDragEnd }: IssueCard
       onClick={onRowClick(open)}
     >
       <button className="card-title" onClick={open}>
-        {issue.title}
+        {issue.kind && issue.kind !== "Task" && <span className="text-muted">{issue.kind} · </span>}{issue.title}
       </button>
       {issue.labels.length > 0 && (
         <div className="card-labels">

@@ -1,0 +1,10 @@
+services:
+  backend:
+    image: worklyserverqa-backend
+    networks: [default, shared]
+  frontend:
+    image: worklyserverqa-frontend
+networks:
+  shared:
+    external: true
+    name: worklyserverqa_default

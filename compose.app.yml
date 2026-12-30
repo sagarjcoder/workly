@@ -4,10 +4,20 @@ services:
     image: alpine:3.23
     volumes:
       - credentials:/secrets
+      - instance:/state
     command:
       - sh
       - -ec
       - |
+        umask 077
+        if [ ! -s /secrets/jwt ]; then touch /secrets/setup-required; fi
+        if [ -f /secrets/setup-required ]; then touch /state/fresh; fi
+        if [ ! -s /state/setup-key ]; then
+          head -c 36 /dev/urandom | base64 > /state/key.tmp
+          mv /state/key.tmp /state/setup-key
+        fi
+        chown -R 10001:10001 /state
+        chmod 700 /state
         for name in jwt postgres; do
           if [ ! -s "/secrets/$$name" ]; then
             head -c 48 /dev/urandom | base64 > "/secrets/$$name.tmp"
@@ -18,8 +28,11 @@ services:
 
   frontend:
     build: ./workly-frontend
+    mem_limit: ${FRONTEND_MEMORY:-448m}
     restart: unless-stopped
+    logging: { driver: local, options: { max-size: "10m", max-file: "3" } }
     environment:
+      NODE_OPTIONS: --max-old-space-size=256
       API_BASE_URL: ${API_BASE_URL:-}
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3000/config"]
@@ -29,7 +42,9 @@ services:
 
   backend:
     build: ./workly-backend
+    mem_limit: ${BACKEND_MEMORY:-320m}
     restart: unless-stopped
+    logging: { driver: local, options: { max-size: "10m", max-file: "3" } }
     depends_on:
       init:
         condition: service_completed_successfully
@@ -39,7 +54,12 @@ services:
       - "${WORKLY_BIND:-0.0.0.0}:${WORKLY_PORT:-3000}:8080"
     volumes:
       - credentials:/run/workly:ro
+      - instance:/var/lib/workly
     environment:
+      GOMEMLIMIT: ${GOMEMLIMIT:-224MiB}
+      GOMAXPROCS: ${GOMAXPROCS:-2}
+      WORKLY_STATE: /var/lib/workly
+      WORKLY_SETUP: ${WORKLY_SETUP:-auto}
       MANAGEMENT_ADDR: ":8081"
       FRONTEND_URL: http://frontend:3000
       DATABASE_URL: ${DATABASE_URL:-${DB_URL:-}}
@@ -74,4 +94,5 @@ services:
       timeout: 3s
       retries: 20
 volumes:
+  instance:
   credentials:

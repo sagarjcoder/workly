@@ -26,10 +26,21 @@ import (
 //go:embed schema.sql
 var schema string
 
+//go:embed 001_access.sql
+var accessSQL string
+
+//go:embed 002_work.sql
+var workSQL string
+
+//go:embed 003_workflows.sql
+var workflowSQL string
+
 //go:embed openapi.json
 var spec []byte
 
 type app struct {
+	settings                Settings
+	guard                   throttle
 	db                      *pgxpool.Pool
 	key                     []byte
 	access, refresh, invite time.Duration
@@ -81,28 +92,39 @@ func secret(name string) string {
 	return ""
 }
 
-func database(ctx context.Context) *pgxpool.Pool {
-	dsn := env("DATABASE_URL", os.Getenv("DB_URL"))
+func pool(ctx context.Context, dsn string) (*pgxpool.Pool, error) {
+	supplied := dsn != ""
+	if !supplied {
+		dsn = env("DATABASE_URL", os.Getenv("DB_URL"))
+	}
 	bundled := dsn == "" && os.Getenv("BUNDLED_DB_PASSWORD_FILE") != ""
 	if bundled {
 		dsn = "postgresql://postgres@postgres:5432/workly?sslmode=disable"
 	}
 	if dsn == "" {
-		log.Fatal("Set DATABASE_URL to a PostgreSQL URL")
+		return nil, errors.New("missing database URL")
 	}
 	cfg, err := pgxpool.ParseConfig(strings.TrimPrefix(dsn, "jdbc:"))
 	if err != nil {
-		log.Fatal("Invalid PostgreSQL URL")
+		return nil, errors.New("invalid PostgreSQL URL")
 	}
-	cfg.ConnConfig.User = env("DB_USERNAME", cfg.ConnConfig.User)
-	if bundled {
-		cfg.ConnConfig.Password = secret("BUNDLED_DB_PASSWORD")
+	if !supplied {
+		cfg.ConnConfig.User = env("DB_USERNAME", cfg.ConnConfig.User)
+		if bundled {
+			cfg.ConnConfig.Password = secret("BUNDLED_DB_PASSWORD")
+		}
+		if pass := secret("DB_PASSWORD"); pass != "" {
+			cfg.ConnConfig.Password = pass
+		}
 	}
-	if pass := secret("DB_PASSWORD"); pass != "" {
-		cfg.ConnConfig.Password = pass
-	}
+	cfg.MaxConns = 8
+	cfg.MinConns = 0
+	cfg.ConnConfig.ConnectTimeout = 5 * time.Second
 	cfg.ConnConfig.RuntimeParams["timezone"] = "UTC"
-	db, err := pgxpool.NewWithConfig(ctx, cfg)
+	return pgxpool.NewWithConfig(ctx, cfg)
+}
+func database(ctx context.Context, dsn string) *pgxpool.Pool {
+	db, err := pool(ctx, dsn)
 	if err != nil {
 		log.Fatal("Cannot initialize PostgreSQL pool")
 	}
@@ -126,14 +148,30 @@ func migrate(ctx context.Context, db *pgxpool.Pool) error {
 		if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock(873240121)"); err != nil {
 			return err
 		}
-		_, err := tx.Exec(ctx, schema)
-		return err
+		if _, err := tx.Exec(ctx, "CREATE TABLE IF NOT EXISTS workly_migrations (version integer PRIMARY KEY, applied_at timestamptz DEFAULT now())"); err != nil {
+			return err
+		}
+		for version, sql := range []string{schema, accessSQL, workSQL, workflowSQL} {
+			tag, err := tx.Exec(ctx, "INSERT INTO workly_migrations(version) VALUES($1) ON CONFLICT DO NOTHING", version)
+			if err != nil {
+				return err
+			}
+			if tag.RowsAffected() > 0 {
+				if _, err := tx.Exec(ctx, sql); err != nil {
+					return err
+				}
+			}
+		}
+		return nil
 	})
 }
 
 func (a *app) handler() http.Handler {
 	mux := http.NewServeMux()
 	a.routes(mux)
+	if os.Getenv("WORKLY_STATE") != "" {
+		mux.Handle("/setup", setupHandler(false, a.settings))
+	}
 	mux.HandleFunc("GET /health", a.health)
 	mux.HandleFunc("GET /v3/api-docs", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
@@ -177,11 +215,21 @@ func (a *app) handler() http.Handler {
 				return
 			}
 		}
+		if a.settings.Registration != "" && r.Method == "POST" && (strings.HasPrefix(r.URL.Path, "/auth/") || r.URL.Path == "/user") && r.URL.Path != "/auth/refresh" && r.URL.Path != "/auth/logout" {
+			if !a.guard.allow(r.RemoteAddr, 120, time.Minute) {
+				http.Error(w, `{"message":"Too many requests. Try again later."}`, 429)
+				return
+			}
+		}
 		mux.ServeHTTP(w, r)
 	})
 }
 
 func main() {
+	if len(os.Args) == 2 && os.Args[1] == "storage-mode" {
+		fmt.Println(storageMode())
+		return
+	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	key := secret("JWT_SECRET")
@@ -195,12 +243,25 @@ func main() {
 	if a.sameSite == 0 || (a.sameSite == http.SameSiteNoneMode && !a.secure) {
 		log.Fatal("Invalid COOKIE_SAME_SITE or missing COOKIE_SECURE for None")
 	}
-	a.db = database(ctx)
+	if !a.configure(ctx) {
+		return
+	}
+	a.db = database(ctx, a.settings.Database)
+	if a.settings.Mail.Host != "" {
+		go a.deliver(ctx)
+	}
 	defer a.db.Close()
-	if enabled("KAFKA_ENABLED", os.Getenv("KAFKA_BOOTSTRAP_SERVERS") != "") {
-		a.topic = env("KAFKA_TOPIC_ORG_EVENTS", "org.events")
+	broker := a.settings.Kafka
+	if broker.Servers == "" && enabled("KAFKA_ENABLED", os.Getenv("KAFKA_BOOTSTRAP_SERVERS") != "") {
+		broker = envBroker()
+	}
+	if broker.Servers != "" {
+		a.topic = broker.Topic
 		consume := enabled("KAFKA_CONSUME", true)
-		client := kafkaClient(a.topic, consume)
+		client, err := broker.client(consume)
+		if err != nil {
+			log.Fatal(err)
+		}
 		if consume {
 			go a.consume(ctx, client)
 		}

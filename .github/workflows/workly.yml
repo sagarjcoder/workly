@@ -1,0 +1,45 @@
+name: Workly
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      WORKLY_BIND: 127.0.0.1
+      WORKLY_TEST_URL: http://127.0.0.1:18420
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: workly-backend/go.mod
+          cache-dependency-path: workly-backend/go.sum
+      - run: go test -race ./... && go vet ./...
+        working-directory: workly-backend
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci && npm run lint && npx tsc --noEmit
+        working-directory: workly-frontend
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install playwright && python -m playwright install --with-deps chromium
+      - name: Verify a new installation and local mail delivery
+        run: |
+          WORKLY_PORT=18430 docker compose -p worklytestvm up -d --build --wait
+          docker run -d --name workly-test-relay --network worklytestvm_default -v "$PWD/tests/relay.cjs:/tmp/relay.cjs:ro" --entrypoint node worklytestvm-frontend /tmp/relay.cjs
+          python tests/installation.py
+      - name: Exercise APIs and team workflows
+        run: |
+          WORKLY_SETUP=off WORKLY_PORT=18420 docker compose -p worklyserverqa up -d --build --wait
+          python tests/smoke.py "$WORKLY_TEST_URL" --team
+          python tests/browser.py
+          COMPOSE_PROJECT_NAME=worklyserverqa sh scripts/backup.sh "$RUNNER_TEMP/workly-backups"
+      - name: Verify application-only installation
+        run: |
+          docker compose -p worklyserverqa -f docker-compose.yml -f compose.kafka.yml up -d --wait kafka
+          docker exec worklyserverqa-postgres-1 createdb -U postgres connector
+          WORKLY_PORT=18432 docker compose -p worklyconnectorqa -f compose.app.yml -f tests/connectors.yml up -d --no-build --wait
+          python tests/connectors.py

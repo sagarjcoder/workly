@@ -29,10 +29,18 @@ type request struct {
 	email, role               string
 }
 
+// Bound concurrent base64 decoding and response buffers on the small VM.
+var transferSlots = make(chan struct{}, 2)
+
 type endpoint func(*request) any
 
 func (a *app) routes(mux *http.ServeMux) {
 	route := func(pattern string, fn endpoint) { mux.HandleFunc(pattern, a.wrap(fn)) }
+	route("GET /user/changes", (*request).changes)
+	route("GET /auth/options", (*request).options)
+	route("POST /auth/code", (*request).issueCode)
+	route("POST /auth/reset", (*request).resetPassword)
+	route("POST /user/logout-all", (*request).logoutAll)
 	route("POST /auth/register", (*request).register)
 	route("POST /auth/login", (*request).login)
 	route("POST /auth/logout", (*request).logout)
@@ -49,6 +57,9 @@ func (a *app) routes(mux *http.ServeMux) {
 	route("GET "+org, (*request).organizations)
 	route("PUT "+org, (*request).organizations)
 	route("DELETE "+org, (*request).organizations)
+	route("PUT "+org+"/members/{userId}", (*request).manageMember)
+	route("DELETE "+org+"/members/{userId}", (*request).manageMember)
+	route("GET "+org+"/access-log", (*request).accessLog)
 	route("GET "+org+"/members", (*request).members)
 	route("GET "+org+"/invites", (*request).invites)
 	route("POST "+org+"/invites", (*request).invites)
@@ -84,6 +95,16 @@ func (a *app) routes(mux *http.ServeMux) {
 	route("GET "+issue, (*request).issues)
 	route("PUT "+issue, (*request).issues)
 	route("PATCH "+issue+"/move", (*request).move)
+	route("GET "+issue+"/files", (*request).files)
+	route("POST "+issue+"/files", (*request).files)
+	route("GET "+issue+"/files/{fileId}", (*request).files)
+	route("DELETE "+issue+"/files/{fileId}", (*request).files)
+	route("GET "+issue+"/hours", (*request).hours)
+	route("POST "+issue+"/hours", (*request).hours)
+	route("DELETE "+issue+"/hours/{entryId}", (*request).hours)
+	route("GET "+project+"/csv", (*request).csv)
+	route("POST "+project+"/csv", (*request).csv)
+	route("PUT "+issue+"/comments/{commentId}", (*request).comments)
 	route("GET "+issue+"/comments", (*request).comments)
 	route("POST "+issue+"/comments", (*request).comments)
 	route("GET "+issue+"/comments/{commentId}", (*request).comments)
@@ -148,7 +169,19 @@ func (a *app) wrap(fn endpoint) http.HandlerFunc {
 		}()
 		ctx, cancel := context.WithTimeout(h.Context(), 20*time.Second)
 		defer cancel()
-		h.Body = http.MaxBytesReader(w, h.Body, 2<<20)
+		if strings.Contains(h.Pattern, "/files") || strings.HasSuffix(h.Pattern, "/csv") {
+			select {
+			case transferSlots <- struct{}{}:
+				defer func() { <-transferSlots }()
+			case <-ctx.Done():
+				panic(failure{503, "Transfers busy. Retry shortly."})
+			}
+		}
+		var limit int64 = 2 << 20
+		if h.Method == "POST" && strings.HasSuffix(h.URL.Path, "/files") {
+			limit = 5 << 20
+		}
+		h.Body = http.MaxBytesReader(w, h.Body, limit)
 		r := &request{app: a, Request: h.WithContext(ctx)}
 		var data any
 		err := pgx.BeginFunc(ctx, a.db, func(tx pgx.Tx) error {
@@ -158,6 +191,9 @@ func (a *app) wrap(fn endpoint) http.HandlerFunc {
 				r.authorize()
 			}
 			data = fn(r)
+			if r.project != 0 && h.Method != "GET" && h.Method != "HEAD" {
+				r.exec("UPDATE projects SET revision=revision+1 WHERE id=$1", r.project)
+			}
 			return nil
 		})
 		check(err)
@@ -179,6 +215,14 @@ func (r *request) authorize() {
 		return
 	}
 	r.org = r.id("orgId")
+	// Serialize role changes and project administration before checking the role.
+	if r.Method != "GET" && r.Method != "HEAD" {
+		if r.PathValue("projectId") == "" {
+			require(r.exists("SELECT id FROM organizations WHERE id=$1 FOR UPDATE", r.org), 403, "Not an organization member")
+		} else {
+			require(r.exists("SELECT id FROM organizations WHERE id=$1 FOR SHARE", r.org), 403, "Not an organization member")
+		}
+	}
 	member := r.rows("SELECT role FROM org_members WHERE org_id=$1 AND user_id=$2", r.org, r.user)
 	require(len(member) > 0, 403, "Not an organization member")
 	r.role = member[0]["role"].(string)
@@ -202,6 +246,15 @@ func (r *request) authorize() {
 		r.issue = r.id("issueId")
 		r.one("SELECT id FROM issues WHERE id=$1 AND project_id=$2", r.issue, r.project)
 	}
+}
+
+// One small poll per visible workspace. Only expose projects the caller can open.
+func (r *request) changes() any {
+	org := parseID(r.URL.Query().Get("orgId"))
+	return object{"unread": r.unread(), "projects": r.rows(`SELECT p.id,p.revision FROM projects p
+    JOIN project_members m ON m.project_id=p.id JOIN org_members o ON o.user_id=m.user_id AND o.org_id=p.org_id
+    WHERE m.user_id=$1 AND p.org_id=$2 ORDER BY p.id`, r.user, org),
+		"members": r.rows("SELECT id,role FROM org_members WHERE org_id=$1 AND EXISTS(SELECT 1 FROM org_members WHERE user_id=$2 AND org_id=$1) ORDER BY id", org, r.user)}
 }
 
 func (r *request) admin() {

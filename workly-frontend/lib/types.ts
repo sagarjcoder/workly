@@ -127,6 +127,7 @@ export interface BoardResponse {
 
 // Column types
 export interface ColumnResponse {
+  mappedStatus: IssueStatus | null;
   id: number;
   boardId: number;
   name: string;
@@ -208,6 +209,10 @@ export type Priority = "HIGHEST" | "HIGH" | "MEDIUM" | "LOW" | "LOWEST";
 export type IssueStatus = "TO_DO" | "IN_PROGRESS" | "IN_REVIEW" | "DONE";
 
 export interface IssueResponse {
+  kind: string;
+  parentId: number | null;
+  blockerId: number | null;
+  archived: boolean;
   id: number;
   title: string;
   description: string | null;
@@ -227,6 +232,7 @@ export interface IssueResponse {
 }
 
 export interface CreateIssueRequest {
+  kind?: string;
   title: string;
   description?: string;
   priority: Priority;

@@ -13,12 +13,13 @@ export default function DocsPage() {
         <h2 className="mt-5">Start the stack</h2>
         <CommandBlock>{`git clone ${REPOSITORY}.git\ncd workly\ndocker compose up -d --build --wait`}</CommandBlock>
         <p>
-          Open <b>http://localhost:3000</b>, or use the address of your server on a private network. Register an account,
-          create a project and invite your teammates. Workly stores data and generated secrets in Docker volumes.
+          Open <b>http://localhost:3000/setup</b> locally or use an HTTPS connection to your server. Copy the private operator key from the VM.
         </p>
+        <CommandBlock>docker compose exec backend cat /var/lib/workly/setup-key</CommandBlock>
+        <p>Select PostgreSQL, connect an optional SMTP server or Kafka broker, and create the workspace owner. New installations default to invitations only.</p>
         <h2 className="mt-5">Use your own services</h2>
         <p>
-          For managed PostgreSQL, set <code>DATABASE_URL</code> in <code>.env</code> and run the application stack alone.
+          For managed PostgreSQL, start the application stack alone and enter your URL in setup. You can also set <code>DATABASE_URL</code> in <code>.env</code>.
         </p>
         <CommandBlock>docker compose -f compose.app.yml up -d --build --wait</CommandBlock>
         <p>
@@ -29,7 +30,7 @@ export default function DocsPage() {
         <div className="mt-5 grid gap-1 rounded-lg bg-[var(--amber-soft)] px-4 py-3.5">
           <b>Before you expose the service</b>
           <p>
-            Registration is open and Workly does not verify email addresses. Keep it behind a trusted network or an
+            Your SMTP server delivers signup and recovery codes. Without SMTP, share invitations privately. Keep Workly behind a trusted network or an
             access gateway. Set up HTTPS, secure cookies and database backups.{" "}
             <a className="text-link" href={`${REPOSITORY}/blob/main/DEPLOYMENT.md`}>Read the deployment guide</a>
           </p>

@@ -5,13 +5,13 @@ Run these commands from the repository root, in a checkout without a production 
 ## Local deployment
 
 ```sh
-export WORKLY_BIND=127.0.0.1 WORKLY_PORT=18420
+export WORKLY_BIND=127.0.0.1 WORKLY_PORT=18420 WORKLY_SETUP=off
 export WORKLY_TEST_URL=http://127.0.0.1:18420
 docker compose -p workly-test up -d --build --wait
 python3 tests/smoke.py "$WORKLY_TEST_URL" --team
 ```
 
-The Python standard library suite checks all operations in the running OpenAPI definition, including token rotation, access restrictions and transaction rollback. The optional `--team` run creates 20 accounts in one project, then checks concurrent card creation, moves, ordering and comments. It is a correctness check, not a capacity benchmark.
+The Python standard library suite checks the non-mail operations in the running OpenAPI definition and the disabled-mail responses, including token rotation, access restrictions and transaction rollback. The optional `--team` run creates 20 accounts in one project, then checks concurrent card creation, moves, ordering and comments. It is a correctness check, not a capacity benchmark.
 
 ## Browser tests
 
@@ -28,6 +28,22 @@ python tests/browser.py
 To repeat one workflow, run `python tests/browser.py Workly.test_board_order`. The browser suite covers public links, registration, login and logout, invitations, navigation and themes, organization and project administration, permissions, mobile layout, issue creation and editing, board ordering and filters, sprint progress, labels, subtasks, comments, notifications, the My work page and bulk edits with undo. It also checks links shared before the redesign, workspace search, profile changes, sprint and label edits, list sorting and rapid changes on a slow connection. It fails on unexpected HTTP errors or uncaught page exceptions.
 
 To check Kafka, run `docker compose -p workly-test -f docker-compose.yml -f compose.kafka.yml up -d --wait` and repeat the tests. Check delivery with `docker compose -p workly-test exec postgres psql -U postgres -d workly -c "select status, count(*) from outbox_events group by status"`. Allow a few seconds for the publisher to finish.
+
+## First-run setup and connectors
+
+Run these tests separately on empty test volumes after installing Playwright. Use a checkout without an active `.env`. The test SMTP sink writes to its own container only.
+
+```sh
+unset WORKLY_SETUP
+export WORKLY_BIND=127.0.0.1
+WORKLY_PORT=18430 docker compose -p worklytestvm up -d --build --wait
+docker run -d --rm --name workly-test-relay --network worklytestvm_default -v "$PWD/tests/relay.cjs:/tmp/relay.cjs:ro" --entrypoint node worklytestvm-frontend /tmp/relay.cjs
+python tests/installation.py
+docker stop workly-test-relay
+docker compose -p worklytestvm down --volumes
+```
+
+`tests/connectors.py` uses a separate app-only project with the private database and Kafka broker in `worklyserverqa`. Follow the verify job in `.github/workflows/workly.yml` for the exact commands. It exercises the narrow setup layout and checks for a published outbox row. Run only against the disposable projects. Remove `worklyconnectorqa` first with both Compose files, then tear down `worklyserverqa` including its Kafka overlay.
 
 ## Cleanup
 

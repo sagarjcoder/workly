@@ -1,5 +1,6 @@
 "use client";
 
+import { ProjectData } from "@/components/issues/issue-tools";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Trash2 } from "lucide-react";
@@ -49,6 +50,7 @@ export default function ProjectSettingsPage() {
           </div>
         )}
         <Labels />
+        <ProjectData projectId={projectId} />
         {canManage && (
           <section className="border-line mt-10 grid justify-items-start gap-1 border-t pt-4">
             <h2>Delete project</h2>

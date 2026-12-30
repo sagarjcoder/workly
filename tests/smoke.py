@@ -50,6 +50,9 @@ class Client:
 owner, guest = Client(), Client()
 api, other = owner.call, guest.call
 api("GET", "/user", expect=401)
+assert api("GET", "/auth/options") == {"registration": "open", "email": False}
+api("POST", "/auth/code", dict(purpose="reset", email=owner.email), 400)
+api("POST", "/auth/reset", dict(email=owner.email), 400)
 owner.register()
 guest.register()
 old = next(iter(owner.cookies)).value
@@ -92,6 +95,9 @@ other("POST", projects, dict(name="Invalid"), 403)
 project = api("POST", projects, dict(name="Launch"))
 p = projects + "/" + str(project["id"])
 assert api("GET", projects) == [project]
+changes = "/user/changes?orgId=" + org.split("/")[-1]
+assert [x["id"] for x in api("GET", changes)["projects"]] == [project["id"]]
+assert other("GET", changes)["projects"] == []
 assert api("GET", p) == project
 api("PUT", p, dict(name="Launch 2"))
 other("GET", p, expect=403)
@@ -105,6 +111,9 @@ todo, done = columns[0]["id"], columns[-1]["id"]
 column = api("POST", p + "/columns", dict(name="Extra"))
 col = p + f"/columns/{column['id']}"
 api("PUT", col, dict(orderIndex=7, name="Archive"))
+other("PUT", col, dict(mappedStatus="DONE"), 403)
+assert api("PUT", col, dict(mappedStatus="DONE"))["mappedStatus"] == "DONE"
+assert api("GET", changes)["projects"][0]["revision"] > 0
 api("DELETE", col)
 label = api("POST", p + "/labels", dict(name="Bug", color="#abc"))
 label_path = p + f"/labels/{label['id']}"
@@ -139,6 +148,9 @@ c = i + f"/comments/{comment['id']}"
 assert api("GET", c) == api("GET", i + "/comments")[0]
 assert api("GET", "/notifications")["content"][0]["type"] == "ISSUE_COMMENTED"
 assert api("GET", p + "/activity?limit=1")[0]["type"] == "ISSUE_COMMENTED"
+assert other("GET", "/notifications")["content"][0]["type"] == "ISSUE_ASSIGNED"
+api("PUT", c, dict(body="Invalid edit"), 403)
+assert other("PUT", c, dict(body="Edited"))["body"] == "Edited"
 api("DELETE", c, expect=403)
 other("DELETE", c)
 s2 = api("POST", p + "/sprints", dict(name="Sprint 2"))
@@ -177,17 +189,62 @@ if "--team" in sys.argv:
     assert {x["body"] for x in api("GET", i + "/comments")} == {f"Review {c.uid}" for c in team}
     print("Passed concurrent board and comment checks with 20 accounts.")
 
+second_path = issues + "/" + str(second["id"])
+assert api("PUT", i, dict(kind="Bug", parentId=second["id"]))["kind"] == "Bug"
+api("PUT", second_path, dict(blockerId=item["id"]), 409)
+api("PUT", i, dict(blockerId=item["id"]), 409)
+assert api("PUT", i, dict(parentId=0, archived=True))["parentId"] is None
+assert api("GET", issues + "?archived=true")[0]["id"] == item["id"]
+assert not any(row["id"] == item["id"] for row in api("GET", issues))
+api("PUT", i, dict(archived=False))
+files = i + "/files"
+api("POST", files, dict(name="bad/file", content="aGk="), 400)
+file = api("POST", files, dict(name="test.txt", content="aGk="))
+assert other("GET", files)[0]["size"] == 2
+file_url = files + "/" + str(file["id"])
+assert other("GET", file_url)["content"] == "aGk="
+other("DELETE", file_url, expect=403)
+other("GET", second_path + f"/files/{file['id']}", expect=404)
+api("DELETE", file_url)
+hours = i + "/hours"
+api("POST", hours, dict(minutes=0), 400)
+hour = api("POST", hours, dict(minutes=45, note="Test"))
+assert other("GET", hours)[0]["minutes"] == 45
+entry = hours + "/" + str(hour["id"])
+other("DELETE", entry, expect=403)
+api("DELETE", entry)
+csv_path = p + "/csv"
+data = dict(csv="title,type,priority\nRelease,Story,HIGH\n=1+2,Bug,LOW")
+other("POST", csv_path, data, 403)
+api("POST", csv_path, dict(csv="title\nValid row\nX"), 400)
+assert api("POST", csv_path, dict(**data, preview=True))["count"] == 2
+assert "Release" not in api("GET", csv_path)["csv"]
+assert api("POST", csv_path, data)["count"] == 2
+assert "'=1+2" in api("GET", csv_path)["csv"]
 api("DELETE", p + f"/members/{guest.uid}")
 assert api("GET", i)["assigneeId"] is None
 other("GET", i, expect=403)
+member = org + f"/members/{guest.uid}"
+other("GET", org + "/access-log", expect=403)
+api("PUT", member, dict(role="ADMIN"))
+other("DELETE", org + f"/members/{owner.uid}", expect=403)
+api("PUT", member, dict(role="OWNER"))
+other("PUT", org + f"/members/{owner.uid}", dict(role="OWNER"))
+api("DELETE", member)
+assert api("GET", org + "/access-log")[0]["action"] == "removed"
+other("GET", org, expect=403)
 api("DELETE", p)
 api("DELETE", org)
 other("DELETE", guest.org)
 other("DELETE", "/user", expect=204)
 
+api("POST", "/user/logout-all")
+api("GET", "/user", expect=401)
 paths = api("GET", "/v3/api-docs")["paths"]
 for path, methods in paths.items():
+    if path in ("/auth/code", "/auth/reset"):
+        continue  # success paths require the mail relay in installation.py
     for method in methods:
         pattern = re.sub(r"\{[^}]+\}", "[^/]+", path)
         assert any(m == method and re.fullmatch(pattern, url) for m, url in visited), (method, path)
-print(f"Passed all {sum(map(len, paths.values()))} documented operations and negative checks.")
+print("Passed non-SMTP API operations and negative checks.")

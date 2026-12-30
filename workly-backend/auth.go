@@ -29,9 +29,13 @@ func hashPassword(s string) string {
 }
 
 func (r *request) register() any {
-	var in struct{ Name, Email, Password, OrgName string }
+	var in struct{ Name, Email, Password, OrgName, Invite, Code string }
 	r.decode(&in)
 	email := normalizeEmail(in.Email)
+	r.permitSignup(email, in.Invite)
+	if r.settings.Mail.Host != "" {
+		r.consumeCode(email, "signup", in.Code)
+	}
 	require(!r.exists("SELECT id FROM users WHERE email=$1", email), 409, "Email already exists")
 	user := r.one("INSERT INTO users(name,email,hashed_password,created_at,updated_at) VALUES($1,$2,$3,now(),now()) RETURNING "+userFields,
 		field(in.Name, 2, 80), email, hashPassword(in.Password))
@@ -49,7 +53,8 @@ func (r *request) login() any {
 	var in struct{ Email, Password string }
 	r.decode(&in)
 	email := normalizeEmail(in.Email)
-	users := r.rows("SELECT id,hashed_password FROM users WHERE email=$1", email)
+	require(r.guard.allow("login/"+email, 12, 5*time.Minute), 429, "Too many login attempts. Try again later.")
+	users := r.rows("SELECT id,hashed_password FROM users WHERE email=$1 FOR SHARE", email)
 	require(len(users) == 1 && len(in.Password) <= 72 && bcrypt.CompareHashAndPassword([]byte(users[0]["hashedPassword"].(string)), []byte(in.Password)) == nil, 401, "Invalid email or password")
 	return r.session(users[0]["id"].(int64), email, randomToken())
 }
@@ -60,7 +65,8 @@ func (r *request) setCookie(value string, age int) {
 
 func (r *request) session(id int64, email, token string) object {
 	now := time.Now()
-	claims := jwt.MapClaims{"sub": strconv.FormatInt(id, 10), "email": email, "iat": now.Unix(), "exp": now.Add(r.access).Unix()}
+	version := r.one("SELECT session_version FROM users WHERE id=$1 FOR SHARE", id)["sessionVersion"]
+	claims := jwt.MapClaims{"v": version, "sub": strconv.FormatInt(id, 10), "email": email, "iat": now.Unix(), "exp": now.Add(r.access).Unix()}
 	access, err := jwt.NewWithClaims(jwt.SigningMethodHS256, claims).SignedString(r.key)
 	check(err)
 	r.exec("INSERT INTO refresh_tokens(token,user_id,created_at,expires_at) VALUES($1,$2,now(),$3)", token, id, now.Add(r.refresh))
@@ -75,6 +81,8 @@ func (r *request) session(id int64, email, token string) object {
 func (r *request) refreshSession() any {
 	cookie, err := r.Cookie("refresh_token")
 	require(err == nil, 401, "Missing refresh token")
+	// Use the same lock order as password changes and sign-out on all devices.
+	require(r.exists("SELECT u.id FROM users u JOIN refresh_tokens t ON t.user_id=u.id WHERE t.token=$1 AND t.revoked_at IS NULL AND t.expires_at>now() FOR SHARE OF u", cookie.Value), 401, "Invalid or expired refresh token")
 	next := randomToken()
 	old := r.rows(`UPDATE refresh_tokens t SET revoked_at=now(),replaced_by_token=$1
  FROM users u WHERE t.token=$2 AND t.revoked_at IS NULL AND t.expires_at>now() AND u.id=t.user_id
@@ -101,8 +109,10 @@ func (r *request) authenticate() {
 	sub, err := t.Claims.GetSubject()
 	require(err == nil, 401, "Invalid subject")
 	r.user = parseID(sub)
-	users := r.rows("SELECT email FROM users WHERE id=$1", r.user)
+	users := r.rows("SELECT email,session_version FROM users WHERE id=$1", r.user)
 	require(len(users) == 1, 401, "Unknown user")
+	version, _ := t.Claims.(jwt.MapClaims)["v"].(float64)
+	require(int64(version) == users[0]["sessionVersion"], 401, "Session ended")
 	r.email = users[0]["email"].(string)
 }
 
@@ -115,10 +125,18 @@ func (r *request) profile() any {
 		if in.Password != nil {
 			s := hashPassword(*in.Password)
 			hash = &s
+			r.revokeSessions(r.user)
+			r.exec("DELETE FROM email_codes WHERE email=$1 AND purpose='reset'", r.email)
 		}
 		r.exec("UPDATE users SET name=coalesce($1,name),hashed_password=coalesce($2,hashed_password),updated_at=now() WHERE id=$3", optional(in.Name, 2, 80), hash, r.user)
+		if hash != nil {
+			u := r.one("SELECT "+userFields+" FROM users WHERE id=$1", r.user)
+			u["accessToken"] = r.session(r.user, r.email, randomToken())["accessToken"]
+			return u
+		}
 	case "DELETE":
 		require(!r.exists("SELECT 1 FROM org_members WHERE user_id=$1 AND role='OWNER'", r.user), 409, "Delete owned organizations first")
+		r.exec("DELETE FROM email_codes WHERE email=$1", r.email)
 		r.exec("DELETE FROM refresh_tokens WHERE user_id=$1", r.user)
 		r.exec("DELETE FROM notifications WHERE user_id=$1", r.user)
 		r.exec("DELETE FROM project_members WHERE user_id=$1", r.user)

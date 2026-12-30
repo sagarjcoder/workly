@@ -1,5 +1,7 @@
 "use client";
 
+import { authApi } from "@/lib/api";
+import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { Suspense, useEffect, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
@@ -19,6 +21,7 @@ export default function LoginPage() {
 
 function LoginForm() {
   const invite = useInviteReturn();
+  const { data: options, isError } = useQuery({ queryKey: ["auth-options"], queryFn: authApi.options });
   const router = useRouter();
   const { login, isAuthenticated, isLoading } = useAuth();
   const [email, setEmail] = useState("");
@@ -54,10 +57,13 @@ function LoginForm() {
         Keep me logged in on this device
       </label>
       <button type="submit" className="btn btn-lg btn-primary" disabled={busy}>Log in</button>
-      <p className="text-muted">
+      {options?.email && <Link className="text-link" href="/recover">Forgot password?</Link>}
+      {isError && <p role="alert">Could not check registration options.</p>}
+      {options && (options.registration === "open" || (invite && options.registration === "invite")) && <p className="text-muted">
         New to Workly?{" "}
         <Link className="text-link" href={invite ? `/register?redirect=${invite}` : "/register"}>Create an account</Link>
-      </p>
+      </p>}
+      {options?.registration === "invite" && !invite && <p className="text-muted">To join for the first time, open your invitation link.</p>}
     </form>
   );
 }

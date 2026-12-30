@@ -33,8 +33,7 @@ export function InviteDialog({ onClose }: { onClose: () => void }) {
         }
       >
         <p>
-          Send this link to {email}. Workly does not send email, and it shows the link only once. This person also sees
-          the invitation in their Inbox after they sign in.
+          Keep this link private. Share it with {email} if your server has no mail connection or the invitation did not arrive.
         </p>
         <input className="input" aria-label="Invite link" readOnly autoFocus value={link} onFocus={(e) => e.target.select()} />
       </Modal>

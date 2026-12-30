@@ -53,7 +53,7 @@ export const needsAttention = (issues: IssueResponse[], columnName: (id: number)
     .filter(
       (i) =>
         isOpen(i) &&
-        (isLate(i) || isBlockedColumn(columnName(i.columnId)) || (!i.assigneeId && priorityRank(i.priority) < 3))
+        (isLate(i) || !!i.blockerId || isBlockedColumn(columnName(i.columnId)) || (!i.assigneeId && priorityRank(i.priority) < 3))
     )
     .sort((a, b) => Number(isLate(b)) - Number(isLate(a)) || priorityRank(a.priority) - priorityRank(b.priority));
 

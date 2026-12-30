@@ -27,6 +27,7 @@ func (r *request) invites() any {
  VALUES($1,$2,$3,$4,$5,$6,'PENDING',now()) RETURNING id,org_id,invited_email,invited_role,token,expires_at,status,created_at`, r.org, r.user, email, in.Role, token, expires)
 	id := invite["id"].(int64)
 	r.exec(notifyInvite, id)
+	r.mail(email, "Invitation to Workly", "Open your invitation using this address. Keep this link private.\r\n\r\n"+r.settings.Site+"/invite/"+token)
 	r.enqueue("ORG_MEMBER_INVITED", "ORG_INVITATION", id, r.org, object{
 		"organization_id": r.org, "invited_by_user_id": r.user, "invited_email": email, "invited_role": in.Role,
 		"invite_id": id, "invite_token": token, "expires_at": expires})
@@ -76,6 +77,13 @@ func (r *request) comments() any {
 		return r.rows(query+"ORDER BY c.created_at,c.id", r.issue)
 	}
 	comment := r.one(query+"AND c.id=$2", r.issue, r.id("commentId"))
+	if r.Method == "PUT" {
+		require(comment["authorId"] == r.user, 403, "Only the author can edit this comment")
+		var in struct{ Body string }
+		r.decode(&in)
+		r.exec("UPDATE comments SET body=$1 WHERE id=$2", field(in.Body, 1, 10000), comment["id"])
+		return r.one(query+"AND c.id=$2", r.issue, comment["id"])
+	}
 	if r.Method != "DELETE" {
 		return comment
 	}
@@ -87,6 +95,12 @@ func (r *request) comments() any {
 
 func (r *request) notifyComment(c object) {
 	r.exec(notifyComment, c["id"])
+	r.exec(`INSERT INTO notifications(user_id,type,message,action_event,action_payload,issue_id,comment_id,created_at)
+    SELECT u.id,'ISSUE_COMMENTED',left($1::text||' mentioned you on '||i.title,255),'ISSUE_COMMENT',
+    jsonb_build_object('issueId',i.id,'projectId',i.project_id,'issueUrl',format('/app/orgs/%s/projects/%s/issues/%s',$2::bigint,i.project_id,i.id)),i.id,$3,now()
+    FROM issues i JOIN project_members m ON i.project_id=m.project_id JOIN users u ON u.id=m.user_id
+    WHERE i.id=$4 AND u.id<>$5 AND position('@'||lower(u.email)||' ' in regexp_replace(lower($6::text)||' ','[[:space:]]+',' ','g'))>0
+    AND NOT EXISTS(SELECT 1 FROM notifications n WHERE n.comment_id=$3 AND n.user_id=u.id)`, c["authorName"], r.org, c["id"], r.issue, r.user, c["body"])
 	if r.topic == "" {
 		return
 	}

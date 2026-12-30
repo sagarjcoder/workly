@@ -170,6 +170,12 @@ export async function apiRequest<T>(
 
 // Auth API
 export const authApi = {
+  options: () => apiRequest<{ registration: string; email: boolean }>("/auth/options", { skipAuth: true }),
+  code: (email: string, purpose: "signup" | "reset", invite?: string) =>
+    apiRequest("/auth/code", { method: "POST", skipAuth: true, body: JSON.stringify({ email, purpose, invite }) }),
+  reset: (email: string, code: string, password: string) =>
+    apiRequest("/auth/reset", { method: "POST", skipAuth: true, body: JSON.stringify({ email, code, password }) }),
+  logoutAll: () => apiRequest("/user/logout-all", { method: "POST" }),
   login: (email: string, password: string, remember = true) =>
     apiRequest<{ accessToken: string; userId: number }>(remember ? "/auth/login" : "/auth/login?remember=false", {
       method: "POST",
@@ -177,10 +183,10 @@ export const authApi = {
       skipAuth: true,
     }),
 
-  register: (name: string, email: string, password: string, orgName: string) =>
+  register: (name: string, email: string, password: string, orgName: string, invite?: string, code?: string) =>
     apiRequest<{ accessToken: string; userId: number; organizationId: number }>("/auth/register", {
       method: "POST",
-      body: JSON.stringify({ name, email, password, orgName }),
+      body: JSON.stringify({ name, email, password, orgName, invite, code }),
       skipAuth: true,
     }),
 
@@ -200,7 +206,7 @@ export const authApi = {
 export const userApi = {
   get: () => apiRequest<{ id: number; name: string; email: string; createdAt: string; updatedAt: string }>("/user"),
   update: (data: { name?: string; email?: string; password?: string }) =>
-    apiRequest<{ id: number; name: string; email: string; createdAt: string; updatedAt: string }>("/user", {
+    apiRequest<{ id: number; name: string; email: string; createdAt: string; updatedAt: string; accessToken?: string }>("/user", {
       method: "PUT",
       body: JSON.stringify(data),
     }),
@@ -312,14 +318,14 @@ export const boardApi = {
 // Column API
 export const columnApi = {
   list: (orgId: number, projectId: number) =>
-    apiRequest<{ id: number; boardId: number; name: string; orderIndex: number; createdAt: string; updatedAt: string }[]>(`/orgs/${orgId}/projects/${projectId}/columns`),
+    apiRequest<ColumnResponse[]>(`/orgs/${orgId}/projects/${projectId}/columns`),
   create: (orgId: number, projectId: number, name: string) =>
-    apiRequest<{ id: number; boardId: number; name: string; orderIndex: number; createdAt: string; updatedAt: string }>(`/orgs/${orgId}/projects/${projectId}/columns`, {
+    apiRequest<ColumnResponse>(`/orgs/${orgId}/projects/${projectId}/columns`, {
       method: "POST",
       body: JSON.stringify({ name }),
     }),
   update: (orgId: number, projectId: number, columnId: number, data: { name?: string; orderIndex?: number }) =>
-    apiRequest<{ id: number; boardId: number; name: string; orderIndex: number; createdAt: string; updatedAt: string }>(`/orgs/${orgId}/projects/${projectId}/columns/${columnId}`, {
+    apiRequest<ColumnResponse>(`/orgs/${orgId}/projects/${projectId}/columns/${columnId}`, {
       method: "PUT",
       body: JSON.stringify(data),
     }),
@@ -332,6 +338,7 @@ export const columnApi = {
 // Issue API
 import type {
   IssueResponse,
+  ColumnResponse,
   CreateIssueRequest,
   UpdateIssueRequest,
   MoveIssueRequest,

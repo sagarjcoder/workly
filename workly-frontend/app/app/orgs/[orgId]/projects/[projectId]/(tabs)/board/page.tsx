@@ -216,7 +216,7 @@ function QuickAdd({ column, onClose }: { column: ColumnResponse; onClose: () => 
     if (!text || create.isPending) return;
     if (text.length < 2) return void toast.error("A title needs at least 2 characters");
     create.mutate(
-      { orgId, projectId, data: { title: text, priority: "MEDIUM", columnId: column.id, status: statusInColumn(column.name) } },
+      { orgId, projectId, data: { title: text, priority: "MEDIUM", columnId: column.id, status: column.mappedStatus ?? statusInColumn(column.name) } },
       {
         onSuccess: () => {
           setTitle("");

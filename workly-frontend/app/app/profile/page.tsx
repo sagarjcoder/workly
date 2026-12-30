@@ -4,13 +4,13 @@ import { useState, useSyncExternalStore } from "react";
 import { useTheme } from "next-themes";
 import { toast } from "sonner";
 import { useQueryClient } from "@tanstack/react-query";
-import { userApi } from "@/lib/api";
+import { userApi, authApi, setAccessToken } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { PageHeader } from "@/components/shell/page-header";
 import { Section } from "@/components/ui/pieces";
 
 export default function ProfilePage() {
-  const { user, refreshUser } = useAuth();
+  const { user, refreshUser, logout } = useAuth();
   const client = useQueryClient();
   const [name, setName] = useState(user?.name ?? "");
   const [password, setPassword] = useState("");
@@ -20,7 +20,8 @@ export default function ProfilePage() {
     event.preventDefault();
     setSaving(true);
     try {
-      await userApi.update({ name: name.trim(), ...(password && { password }) });
+      const saved = await userApi.update({ name: name.trim(), ...(password && { password }) });
+      if (saved.accessToken) setAccessToken(saved.accessToken, !sessionStorage.getItem("accessToken"));
       await Promise.all([refreshUser(), client.invalidateQueries({ queryKey: ["orgMembers"] }), client.invalidateQueries({ queryKey: ["projectMembers"] })]);
       setPassword("");
       toast("Changes saved");
@@ -53,6 +54,12 @@ export default function ProfilePage() {
             </label>
             <button className="btn btn-primary" disabled={saving}>Save changes</button>
           </form>
+          <Section title="Sessions">
+            <button className="btn" onClick={async () => {
+              try { await authApi.logoutAll(); await logout(); }
+              catch { toast.error("Could not end all sessions."); }
+            }}>Log out on all devices</button>
+          </Section>
           <Section title="Appearance">
             <ThemePicker />
           </Section>

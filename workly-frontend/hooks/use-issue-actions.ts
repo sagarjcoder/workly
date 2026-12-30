@@ -50,6 +50,8 @@ function place(issues: IssueResponse[], { issue, columnId, status, belowId }: Pl
 // click order even if a previous request is slow or its editor has unmounted.
 const pendingWrites = new Map<number, Promise<void>>();
 
+export const hasPendingWrites = (orgId: number) => pendingWrites.has(orgId);
+
 /** Edits and moves for one or many issues: instant on screen, saved in order, with undo. */
 export function useIssueActions(orgId: number) {
   const client = useQueryClient();
@@ -135,7 +137,7 @@ export function useIssueActions(orgId: number) {
       moving.map((issue) => ({
         issue,
         columnId: column.id,
-        status: statusInColumn(column.name, issue.status),
+        status: column.mappedStatus ?? statusInColumn(column.name, issue.status),
         belowId: belowId ?? undefined,
       }))
     );

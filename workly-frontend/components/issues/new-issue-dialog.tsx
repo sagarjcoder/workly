@@ -16,6 +16,7 @@ import { useWorkspace } from "@/components/workspace";
 interface Draft {
   title: string;
   description: string;
+  kind: string;
   priority: Priority;
   storyPoints: number | null;
   dueDate: string | null;
@@ -32,7 +33,7 @@ export function NewIssueDialog({ projectId: initialProject, onClose }: { project
   const { orgId, projects, memberName } = useWorkspace();
   const [projectId, setProjectId] = useState(initialProject);
   const [draft, setDraft] = useState<Draft>({
-    title: "", description: "", priority: "MEDIUM", storyPoints: null, dueDate: null, ...projectFields,
+    title: "", description: "", kind: "Task", priority: "MEDIUM", storyPoints: null, dueDate: null, ...projectFields,
   });
   const [another, setAnother] = useState(false);
   const { data: columns = [] } = useColumns(orgId, projectId);
@@ -55,8 +56,9 @@ export function NewIssueDialog({ projectId: initialProject, onClose }: { project
           title,
           description: draft.description.trim() || undefined,
           priority: draft.priority,
+          kind: draft.kind,
           columnId: column.id,
-          status: statusInColumn(column.name),
+          status: column.mappedStatus ?? statusInColumn(column.name),
           assigneeId: draft.assigneeId ?? undefined,
           storyPoints: draft.storyPoints ?? undefined,
           dueDate: draft.dueDate ?? undefined,
@@ -150,6 +152,9 @@ export function NewIssueDialog({ projectId: initialProject, onClose }: { project
       <div className="flex flex-wrap gap-1.5">
         {picker("Status", <ColumnMenu projectId={projectId} value={column?.id} onSelect={(value) => set({ column: value })} />,
           <><StatusIcon column={column?.name} status="TO_DO" />{column ? columnLabel(column.name) : "Status"}</>)}
+        <select aria-label="Issue type" className="btn" value={draft.kind} onChange={(e) => set({ kind: e.target.value })}>
+          {["Task", "Bug", "Story", "Epic", "Improvement"].map((t) => <option key={t}>{t}</option>)}
+        </select>
         {picker("Priority", <PriorityMenu value={draft.priority} onSelect={(priority) => set({ priority })} />,
           <><PriorityIcon priority={draft.priority} />{priorityLabel(draft.priority)}</>)}
         {picker("Assignee", <AssigneeMenu projectId={projectId} value={draft.assigneeId} onSelect={(id = null) => set({ assigneeId: id })} />,
