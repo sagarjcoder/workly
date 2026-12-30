@@ -1,316 +1,88 @@
 "use client";
 
-import { useOrgAccess } from "@/hooks/use-org-access";
+import { useUrlState } from "@/hooks/use-url-state";
+import { Plus } from "lucide-react";
+import { useInvites, useRevokeInvite } from "@/hooks/use-queries";
+import { formatTimestamp, sentence } from "@/lib/format";
+import { InviteDialog } from "@/components/people/invite-dialog";
+import { PeopleHeader } from "@/components/people/people-header";
+import { useConfirm } from "@/components/ui/modal";
+import { Empty, Loading, RoleTag } from "@/components/ui/pieces";
+import { useWorkspace } from "@/components/workspace";
 
-import { use, useState, Suspense } from "react";
-import { useSearchParams } from "next/navigation";
-import { Plus, MoreHorizontal, XCircle } from "lucide-react";
-import { AppTopbar } from "@/components/app-shell/app-topbar";
-import { NoInvites } from "@/components/app-shell/empty-states";
-import { TableSkeleton } from "@/components/app-shell/skeletons";
-import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
-import { useOrganization, useInvites, useCreateInvite, useRevokeInvite } from "@/hooks/use-queries";
+const TAGS: Record<string, string> = { PENDING: "tag-accent", ACCEPTED: "tag-success" };
 
-function InvitesPageContent({ orgId }: { orgId: string }) {
-  const orgIdNum = Number(orgId);
-  const searchParams = useSearchParams();
-
-  const { canManage } = useOrgAccess(orgIdNum);
-  const { data: org } = useOrganization(orgIdNum);
-  const { data: invites, isLoading } = useInvites(canManage ? orgIdNum : null);
-  const createInvite = useCreateInvite();
-  const revokeInvite = useRevokeInvite();
-
-  const [creating, setCreating] = useState(false);
-  const isCreateOpen = creating || searchParams.get("create") === "true";
-  const setIsCreateOpen = (open: boolean) => {
-    if (!open && searchParams.has("create")) {
-      window.history.replaceState(null, "", window.location.pathname);
-    }
-    setCreating(open);
-  };
-  const [revokeConfirmId, setRevokeConfirmId] = useState<number | null>(null);
-  const [inviteLink, setInviteLink] = useState("");
-  const [email, setEmail] = useState("");
-  const [role, setRole] = useState<string>("MEMBER");
-
-  const handleCreate = async () => {
-    if (!email.trim()) return;
-    const invite = await createInvite.mutateAsync({ orgId: orgIdNum, email, role }).catch(() => null);
-    if (!invite) return;
-    setInviteLink(`${window.location.origin}/invite/${invite.token}`);
-    setIsCreateOpen(false);
-    setEmail("");
-    setRole("MEMBER");
-  };
-
-  const handleRevoke = () => {
-    if (revokeConfirmId) {
-      revokeInvite.mutate({ inviteId: revokeConfirmId, orgId: orgIdNum });
-      setRevokeConfirmId(null);
-    }
-  };
-
-  const getStatusBadgeVariant = (status: string) => {
-    switch (status) {
-      case "PENDING":
-        return "secondary";
-      case "ACCEPTED":
-        return "default";
-      case "DECLINED":
-      case "REVOKED":
-        return "destructive";
-      default:
-        return "outline";
-    }
-  };
-
-  const pendingInvites = invites?.filter((i) => i.status === "PENDING") || [];
-  const otherInvites = invites?.filter((i) => i.status !== "PENDING") || [];
+export default function InvitesPage() {
+  const { orgId, canManage, isLoading: loadingOrg } = useWorkspace();
+  const { data: invites = [], isLoading } = useInvites(canManage ? orgId : null);
+  const revoke = useRevokeInvite();
+  const confirm = useConfirm();
+  const [params, setParams] = useUrlState();
 
   return (
     <>
-      <AppTopbar
-        breadcrumbs={[
-          { label: "Organizations", href: "/app/orgs" },
-          { label: org?.name || "...", href: `/app/orgs/${orgId}` },
-          { label: "Invites" },
-        ]}
+      <PeopleHeader
+        actions={
+          canManage && (
+            <button className="btn btn-primary" onClick={() => setParams({ create: "true" })}>
+              <Plus size={16} />
+              Invite
+            </button>
+          )
+        }
       />
-
-      <Dialog open={!!inviteLink} onOpenChange={() => setInviteLink("")}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Share invitation</DialogTitle>
-            <DialogDescription>
-              Send this link privately to the invited address. Workly does not send email.
-              The recipient can also find it under My Invites after signing in.
-            </DialogDescription>
-          </DialogHeader>
-          <Input aria-label="Invitation link" value={inviteLink} readOnly onFocus={(e) => e.target.select()} />
-          <DialogFooter><Button onClick={() => setInviteLink("")}>Done</Button></DialogFooter>
-        </DialogContent>
-      </Dialog>
-      {!canManage ? <p className="p-6">Organization administrators manage invitations.</p> :
-      <main className="flex-1 overflow-auto p-6">
-        <div className="mb-6 flex items-center justify-between">
-          <div>
-            <h1 className="text-2xl font-semibold tracking-tight">Invites</h1>
-            <p className="text-sm text-muted-foreground">Manage invitations to your organization</p>
-          </div>
-          <Button onClick={() => setIsCreateOpen(true)}>
-            <Plus className="mr-2 h-4 w-4" />
-            Send Invite
-          </Button>
+      <div className="page-body">
+        <div className="wrap table-scroll">
+          {isLoading || loadingOrg ? (
+            <Loading />
+          ) : !canManage ? (
+            <Empty title="Only administrators see invites">Ask an owner or admin of this organization to invite someone.</Empty>
+          ) : !invites.length ? (
+            <Empty title="No invites sent">Invite someone by email. You then share the invite link with them.</Empty>
+          ) : (
+            <table className="data-table min-w-[560px]">
+              <thead>
+                <tr>
+                  <th>Email</th>
+                  <th>Role</th>
+                  <th>Status</th>
+                  <th>Expires</th>
+                  <th />
+                </tr>
+              </thead>
+              <tbody>
+                {invites.map((invite) => (
+                  <tr key={invite.id}>
+                    <td className="font-medium">{invite.invitedEmail}</td>
+                    <td><RoleTag role={invite.invitedRole} /></td>
+                    <td><span className={`tag ${TAGS[invite.status] ?? ""}`}>{sentence(invite.status)}</span></td>
+                    <td className="text-muted">{invite.status === "PENDING" && formatTimestamp(invite.expiresAt)}</td>
+                    <td className="num">
+                      {invite.status === "PENDING" && (
+                        <button
+                          className="btn btn-sm btn-ghost btn-danger"
+                          onClick={() =>
+                            confirm({
+                              title: "Revoke invite?",
+                              text: `The link for ${invite.invitedEmail} stops working. You can invite this person again later.`,
+                              action: "Revoke invite",
+                              danger: true,
+                              onConfirm: () => revoke.mutate({ inviteId: invite.id, orgId }),
+                            })
+                          }
+                        >
+                          Revoke
+                        </button>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
         </div>
-
-        {isLoading ? (
-          <TableSkeleton rows={5} />
-        ) : invites?.length === 0 ? (
-          <NoInvites onCreateInvite={() => setIsCreateOpen(true)} />
-        ) : (
-          <div className="space-y-6">
-            {pendingInvites.length > 0 && (
-              <div>
-                <h2 className="mb-3 text-sm font-medium text-muted-foreground">Pending Invites</h2>
-                <div className="rounded-md border border-border">
-                  <Table>
-                    <TableHeader>
-                      <TableRow>
-                        <TableHead>Email</TableHead>
-                        <TableHead>Role</TableHead>
-                        <TableHead>Expires</TableHead>
-                        <TableHead>Status</TableHead>
-                        <TableHead className="w-[50px]" />
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      {pendingInvites.map((invite) => (
-                        <TableRow key={invite.id}>
-                          <TableCell className="font-medium">{invite.invitedEmail}</TableCell>
-                          <TableCell>
-                            <Badge variant="outline">{invite.invitedRole}</Badge>
-                          </TableCell>
-                          <TableCell className="text-muted-foreground">
-                            {new Date(invite.expiresAt).toLocaleDateString()}
-                          </TableCell>
-                          <TableCell>
-                            <Badge variant={getStatusBadgeVariant(invite.status)}>{invite.status}</Badge>
-                          </TableCell>
-                          <TableCell>
-                            <DropdownMenu>
-                              <DropdownMenuTrigger asChild>
-                                <Button variant="ghost" size="icon" className="h-8 w-8">
-                                  <MoreHorizontal className="h-4 w-4" />
-                                </Button>
-                              </DropdownMenuTrigger>
-                              <DropdownMenuContent align="end">
-                                <DropdownMenuItem
-                                  onClick={() => setRevokeConfirmId(invite.id)}
-                                  className="text-destructive focus:text-destructive"
-                                >
-                                  <XCircle className="mr-2 h-4 w-4" />
-                                  Revoke Invite
-                                </DropdownMenuItem>
-                              </DropdownMenuContent>
-                            </DropdownMenu>
-                          </TableCell>
-                        </TableRow>
-                      ))}
-                    </TableBody>
-                  </Table>
-                </div>
-              </div>
-            )}
-
-            {otherInvites.length > 0 && (
-              <div>
-                <h2 className="mb-3 text-sm font-medium text-muted-foreground">Past Invites</h2>
-                <div className="rounded-md border border-border">
-                  <Table>
-                    <TableHeader>
-                      <TableRow>
-                        <TableHead>Email</TableHead>
-                        <TableHead>Role</TableHead>
-                        <TableHead>Status</TableHead>
-                        <TableHead>Created</TableHead>
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      {otherInvites.map((invite) => (
-                        <TableRow key={invite.id}>
-                          <TableCell className="font-medium">{invite.invitedEmail}</TableCell>
-                          <TableCell>
-                            <Badge variant="outline">{invite.invitedRole}</Badge>
-                          </TableCell>
-                          <TableCell>
-                            <Badge variant={getStatusBadgeVariant(invite.status)}>{invite.status}</Badge>
-                          </TableCell>
-                          <TableCell className="text-muted-foreground">
-                            {new Date(invite.createdAt).toLocaleDateString()}
-                          </TableCell>
-                        </TableRow>
-                      ))}
-                    </TableBody>
-                  </Table>
-                </div>
-              </div>
-            )}
-          </div>
-        )}
-      </main>}
-
-      {/* Create Invite Dialog */}
-      <Dialog open={canManage && isCreateOpen} onOpenChange={setIsCreateOpen}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Send Invite</DialogTitle>
-            <DialogDescription>Invite someone to join your organization.</DialogDescription>
-          </DialogHeader>
-          <div className="space-y-4 py-4">
-            <div className="space-y-2">
-              <Label htmlFor="email">Email Address</Label>
-              <Input
-                id="email"
-                type="email"
-                placeholder="colleague@example.com"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-              />
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="role">Role</Label>
-              <Select value={role} onValueChange={setRole}>
-                <SelectTrigger>
-                  <SelectValue placeholder="Select role" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="MEMBER">Member</SelectItem>
-                  <SelectItem value="ADMIN">Admin</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-          </div>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setIsCreateOpen(false)} className="bg-transparent">
-              Cancel
-            </Button>
-            <Button onClick={handleCreate} disabled={!email.trim() || createInvite.isPending}>
-              {createInvite.isPending ? "Sending..." : "Send Invite"}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-
-      {/* Revoke Confirmation */}
-      <AlertDialog open={!!revokeConfirmId} onOpenChange={() => setRevokeConfirmId(null)}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Revoke Invite?</AlertDialogTitle>
-            <AlertDialogDescription>
-              This will invalidate the invitation link. The person will no longer be able to join using this invite.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction onClick={handleRevoke} className="bg-destructive text-destructive-foreground hover:bg-destructive/90">
-              Revoke
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      </div>
+      {canManage && params.get("create") === "true" && <InviteDialog onClose={() => setParams({ create: null })} />}
     </>
-  );
-}
-
-export default function OrgInvitesPage({ params }: { params: Promise<{ orgId: string }> }) {
-  const { orgId } = use(params);
-
-  return (
-    <Suspense fallback={<TableSkeleton rows={5} />}>
-      <InvitesPageContent orgId={orgId} />
-    </Suspense>
   );
 }

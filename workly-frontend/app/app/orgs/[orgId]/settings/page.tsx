@@ -1,165 +1,70 @@
 "use client";
 
-import { useOrgAccess } from "@/hooks/use-org-access";
-
-import React, { use, useState } from "react";
 import { useRouter } from "next/navigation";
-import { motion } from "framer-motion";
-import { Building2, Trash2 } from "lucide-react";
-import { AppTopbar } from "@/components/app-shell/app-topbar";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-  AlertDialogTrigger,
-} from "@/components/ui/alert-dialog";
-import { useOrganization, useUpdateOrganization, useDeleteOrganization } from "@/hooks/use-queries";
+import { useDeleteOrganization, useUpdateOrganization } from "@/hooks/use-queries";
+import { PageHeader } from "@/components/shell/page-header";
+import { useConfirm } from "@/components/ui/modal";
+import { NameForm } from "@/components/ui/name-form";
+import { Empty, Loading } from "@/components/ui/pieces";
+import { useWorkspace } from "@/components/workspace";
 
-
-export default function OrgSettingsPage({
-  params,
-}: {
-  params: Promise<{ orgId: string }>;
-}) {
-  const resolvedParams = use(params);
-  const orgId = Number(resolvedParams.orgId);
+export default function OrganizationSettingsPage() {
+  const { org, orgId, canManage, isOwner, isLoading } = useWorkspace();
+  const update = useUpdateOrganization();
+  const remove = useDeleteOrganization();
+  const confirm = useConfirm();
   const router = useRouter();
-
-  const { canManage, isOwner } = useOrgAccess(orgId);
-  const { data: org, isLoading } = useOrganization(orgId);
-  const updateOrg = useUpdateOrganization();
-  const deleteOrg = useDeleteOrganization();
-
-  const [draft, setName] = useState<string>();
-  const name = draft ?? org?.name ?? "";
-
-  const handleSave = () => {
-    if (!name.trim()) return;
-    updateOrg.mutate({ orgId, data: { name } });
-  };
-
-
-  const handleDelete = () => {
-    deleteOrg.mutate(orgId, {
-      onSuccess: () => {
-        router.push("/app/orgs");
-      },
-    });
-  };
-
-  if (isLoading) {
-    return (
-      <>
-        <AppTopbar breadcrumbs={[{ label: "Settings" }]} />
-        <main className="flex-1 overflow-auto p-6">
-          <div className="animate-pulse space-y-4">
-            <div className="h-8 w-48 rounded bg-muted" />
-            <div className="h-64 rounded-lg bg-muted" />
-          </div>
-        </main>
-      </>
-    );
-  }
 
   return (
     <>
-      <AppTopbar
-        breadcrumbs={[
-          { label: "Organizations", href: "/app/orgs" },
-          { label: org?.name || "...", href: `/app/orgs/${orgId}` },
-          { label: "Settings" },
-        ]}
-      />
-
-      <main className="flex-1 overflow-auto p-4 md:p-6">
-        <motion.div
-          initial={{ opacity: 0, y: 10 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.3 }}
-          className="mx-auto max-w-2xl space-y-6"
-        >
-          {/* General Settings */}
-          <Card>
-            <CardHeader>
-              <div className="flex items-center gap-2">
-                <Building2 className="h-5 w-5 text-muted-foreground" />
-                <CardTitle className="text-lg">General Settings</CardTitle>
-              </div>
-              <CardDescription>Manage your organization details.</CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              <div className="space-y-2">
-                <Label htmlFor="name">Organization Name</Label>
-                <Input
-                  id="name"
-                  disabled={!canManage}
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  placeholder="My Organization"
-                />
-              </div>
-              <div className="space-y-2">
-                <Label>Slug</Label>
-                <Input value={org?.slug || ""} disabled className="bg-muted" />
-                <p className="text-xs text-muted-foreground">
-                  The slug is auto-generated and cannot be changed.
-                </p>
-              </div>
-              {canManage && <Button onClick={handleSave} disabled={updateOrg.isPending || !name.trim()}>
-                {updateOrg.isPending ? "Saving..." : "Save Changes"}
-              </Button>}
-            </CardContent>
-          </Card>
-
-
-          {/* Danger Zone */}
-          {isOwner && <Card className="border-destructive/50">
-            <CardHeader>
-              <div className="flex items-center gap-2">
-                <Trash2 className="h-5 w-5 text-destructive" />
-                <CardTitle className="text-lg text-destructive">Danger Zone</CardTitle>
-              </div>
-              <CardDescription>
-                Irreversible and destructive actions.
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              <AlertDialog>
-                <AlertDialogTrigger asChild>
-                  <Button variant="destructive">Delete Organization</Button>
-                </AlertDialogTrigger>
-                <AlertDialogContent>
-                  <AlertDialogHeader>
-                    <AlertDialogTitle>Are you absolutely sure?</AlertDialogTitle>
-                    <AlertDialogDescription>
-                      This action cannot be undone. This will permanently delete the organization
-                      <strong> {org?.name}</strong> and all its projects, boards, and issues.
-                    </AlertDialogDescription>
-                  </AlertDialogHeader>
-                  <AlertDialogFooter>
-                    <AlertDialogCancel className="bg-transparent">Cancel</AlertDialogCancel>
-                    <AlertDialogAction
-                      onClick={handleDelete}
-                      className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
-                    >
-                      {deleteOrg.isPending ? "Deleting..." : "Delete Organization"}
-                    </AlertDialogAction>
-                  </AlertDialogFooter>
-                </AlertDialogContent>
-              </AlertDialog>
-            </CardContent>
-          </Card>}
-        </motion.div>
-      </main>
+      <PageHeader title="Workspace settings" />
+      <div className="page-body">
+        <div className="max-w-[520px]">
+          {isLoading || !org ? (
+            <Loading rows={3} />
+          ) : !canManage ? (
+            <Empty title="Only administrators change these settings">Ask an owner or admin of {org.name}.</Empty>
+          ) : (
+            <>
+              <NameForm
+                key={org.id}
+                label="Organization name"
+                name={org.name}
+                maxLength={80}
+                button="Save changes"
+                busy={update.isPending}
+                onSave={(name) => update.mutate({ orgId, name })}
+              />
+              <label className="field mt-4">
+                <span>Slug</span>
+                <input className="input" disabled value={org.slug} />
+                <small>Workly creates the slug. You cannot change it.</small>
+              </label>
+              {isOwner && (
+                <section className="border-line mt-10 grid justify-items-start gap-1 border-t pt-4">
+                  <h2>Delete organization</h2>
+                  <p className="text-muted mb-2">This permanently deletes {org.name} with all its projects, boards and issues.</p>
+                  <button
+                    className="btn btn-danger"
+                    onClick={() =>
+                      confirm({
+                        title: `Delete ${org.name}?`,
+                        text: "You cannot undo this. Workly permanently deletes all projects, boards and issues in this organization.",
+                        action: "Delete organization",
+                        danger: true,
+                        // This page closes as soon as the list reloads, and callbacks given to mutate() then never run.
+                        onConfirm: () => remove.mutateAsync(orgId).then(() => router.push("/app/orgs"), () => {}),
+                      })
+                    }
+                  >
+                    Delete organization
+                  </button>
+                </section>
+              )}
+            </>
+          )}
+        </div>
+      </div>
     </>
   );
 }

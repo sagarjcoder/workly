@@ -1,160 +1,78 @@
 "use client";
 
-import { useState } from "react";
-import { Building2, Mail, XCircle } from "lucide-react";
-import { AppTopbar } from "@/components/app-shell/app-topbar";
-import { PageSkeleton } from "@/components/app-shell/skeletons";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import { Avatar, AvatarFallback } from "@/components/ui/avatar";
-import { useMyInvites } from "@/hooks/use-queries";
+import { useState, useSyncExternalStore } from "react";
+import { useTheme } from "next-themes";
+import { toast } from "sonner";
+import { useQueryClient } from "@tanstack/react-query";
+import { userApi } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
-import { AcceptInviteModal } from "@/components/app-shell/accept-invite-modal";
-import { format } from "date-fns";
+import { PageHeader } from "@/components/shell/page-header";
+import { Section } from "@/components/ui/pieces";
 
 export default function ProfilePage() {
-  const { user } = useAuth();
-  const { data: invites, isLoading: invitesLoading } = useMyInvites();
-  const pendingInvites = invites?.filter((invite) => invite.status === "PENDING");
-  const [acceptInviteModalOpen, setAcceptInviteModalOpen] = useState(false);
-  const [selectedInvite, setSelectedInvite] = useState<{
-    token: string;
-    organizationName?: string;
-    invitedRole?: string;
-    expiresAt?: string;
-  } | null>(null);
+  const { user, refreshUser } = useAuth();
+  const client = useQueryClient();
+  const [name, setName] = useState(user?.name ?? "");
+  const [password, setPassword] = useState("");
+  const [saving, setSaving] = useState(false);
 
-  const isLoading = invitesLoading;
-
-  const handleInviteClick = (invite: {
-    token: string;
-    organizationName?: string;
-    invitedRole?: string;
-    expiresAt?: string;
-  }) => {
-    setSelectedInvite(invite);
-    setAcceptInviteModalOpen(true);
+  const save = async (event: React.FormEvent) => {
+    event.preventDefault();
+    setSaving(true);
+    try {
+      await userApi.update({ name: name.trim(), ...(password && { password }) });
+      await Promise.all([refreshUser(), client.invalidateQueries({ queryKey: ["orgMembers"] }), client.invalidateQueries({ queryKey: ["projectMembers"] })]);
+      setPassword("");
+      toast("Changes saved");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Request failed");
+    } finally {
+      setSaving(false);
+    }
   };
-
-  if (isLoading) {
-    return (
-      <>
-        <AppTopbar breadcrumbs={[{ label: "Profile" }]} />
-        <main className="flex-1 overflow-auto p-6">
-          <PageSkeleton />
-        </main>
-      </>
-    );
-  }
 
   return (
     <>
-      <AppTopbar breadcrumbs={[{ label: "Profile" }]} />
-      <main className="flex-1 overflow-auto p-6">
-        <div className="mx-auto max-w-4xl space-y-6">
-          {/* User Profile Card */}
-          <Card>
-            <CardHeader>
-              <div className="flex items-center gap-4">
-                <Avatar className="h-16 w-16">
-                  <AvatarFallback className="bg-primary text-primary-foreground text-lg">
-                    {user?.name?.charAt(0).toUpperCase() || "U"}
-                  </AvatarFallback>
-                </Avatar>
-                <div className="flex-1">
-                  <CardTitle className="text-2xl">{user?.name || "User"}</CardTitle>
-                  <CardDescription className="mt-1">{user?.email}</CardDescription>
-                </div>
-              </div>
-            </CardHeader>
-            <CardContent>
-              <div className="space-y-2 text-sm">
-                <div className="flex items-center justify-between">
-                  <span className="text-muted-foreground">Member since</span>
-                  <span>{user?.createdAt ? format(new Date(user.createdAt), "MMM d, yyyy") : "N/A"}</span>
-                </div>
-              </div>
-            </CardContent>
-          </Card>
-
-          {/* Pending Invitations */}
-          <Card>
-            <CardHeader>
-              <div className="flex items-center gap-2">
-                <Mail className="h-5 w-5" />
-                <CardTitle>Pending Invitations</CardTitle>
-              </div>
-              <CardDescription>
-                You have {pendingInvites?.length || 0} pending invitation{pendingInvites?.length !== 1 ? "s" : ""}
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              {pendingInvites && pendingInvites.length > 0 ? (
-                <div className="space-y-3">
-                  {pendingInvites.map((invite) => (
-                    <div
-                      key={invite.id}
-                      className="flex items-center justify-between rounded-lg border border-border bg-muted/30 p-4 transition-colors hover:bg-muted/50"
-                    >
-                      <div className="flex items-center gap-3">
-                        <div className="flex h-10 w-10 items-center justify-center rounded-full bg-primary/10">
-                          <Building2 className="h-5 w-5 text-primary" />
-                        </div>
-                        <div>
-                          <div className="flex items-center gap-2">
-                            <p className="font-medium">
-                              {invite.orgName || `Organization ${invite.orgId}`}
-                            </p>
-                            <Badge variant="outline">{invite.invitedRole}</Badge>
-                          </div>
-                          <p className="text-sm text-muted-foreground">
-                            Expires {format(new Date(invite.expiresAt), "MMM d, yyyy")}
-                          </p>
-                        </div>
-                      </div>
-                      <div className="flex items-center gap-2">
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          onClick={() => handleInviteClick({
-                            token: invite.token,
-                            organizationName: invite.orgName,
-                            invitedRole: invite.invitedRole,
-                            expiresAt: format(new Date(invite.expiresAt), "MMM d, yyyy h:mm a"),
-                          })}
-                        >
-                          <XCircle className="mr-2 h-4 w-4" />
-                          View
-                        </Button>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              ) : (
-                <div className="py-8 text-center">
-                  <Mail className="mx-auto h-12 w-12 text-muted-foreground/50" />
-                  <p className="mt-4 text-sm text-muted-foreground">No pending invitations</p>
-                  <p className="mt-1 text-xs text-muted-foreground">
-                    You&apos;ll see invitations here when someone invites you to join an organization.
-                  </p>
-                </div>
-              )}
-            </CardContent>
-          </Card>
+      <PageHeader title="Profile" />
+      <div className="page-body">
+        <div className="max-w-[520px]">
+          <form className="mb-9 grid justify-items-start gap-4" onSubmit={save}>
+            <label className="field w-full">
+              <span>Name</span>
+              <input className="input" autoComplete="name" required minLength={2} maxLength={80} value={name} onChange={(e) => setName(e.target.value)} />
+            </label>
+            <label className="field w-full">
+              <span>Email</span>
+              <input className="input" type="email" disabled value={user?.email ?? ""} />
+              <small>You sign in with this address. You cannot change it.</small>
+            </label>
+            <label className="field w-full">
+              <span>New password</span>
+              <input className="input" type="password" autoComplete="new-password" minLength={8} maxLength={72} value={password} onChange={(e) => setPassword(e.target.value)} />
+              <small>Leave this empty to keep your current password.</small>
+            </label>
+            <button className="btn btn-primary" disabled={saving}>Save changes</button>
+          </form>
+          <Section title="Appearance">
+            <ThemePicker />
+          </Section>
         </div>
-      </main>
-
-      {selectedInvite && (
-        <AcceptInviteModal
-          open={acceptInviteModalOpen}
-          onOpenChange={setAcceptInviteModalOpen}
-          inviteToken={selectedInvite.token}
-          organizationName={selectedInvite.organizationName}
-          invitedRole={selectedInvite.invitedRole}
-          expiresAt={selectedInvite.expiresAt}
-        />
-      )}
+      </div>
     </>
+  );
+}
+
+function ThemePicker() {
+  const { theme, setTheme } = useTheme();
+  // The server cannot know the theme, so mark the choice only in the browser.
+  const ready = useSyncExternalStore(() => () => {}, () => true, () => false);
+  return (
+    <div className="segmented">
+      {["light", "dark", "system"].map((value) => (
+        <button key={value} className="capitalize" aria-pressed={ready && theme === value} onClick={() => setTheme(value)}>
+          {value}
+        </button>
+      ))}
+    </div>
   );
 }

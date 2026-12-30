@@ -25,7 +25,7 @@ python -m playwright install chromium
 python tests/browser.py
 ```
 
-To repeat one workflow, run `python tests/browser.py Workly.test_board_order`. The browser suite covers public links, registration, login and logout, invitations, navigation and themes, organization and project administration, permissions, mobile layout, issue creation and editing, board ordering and filters, sprint progress, labels, subtasks, comments and notifications. It fails on unexpected HTTP errors or uncaught page exceptions.
+To repeat one workflow, run `python tests/browser.py Workly.test_board_order`. The browser suite covers public links, registration, login and logout, invitations, navigation and themes, organization and project administration, permissions, mobile layout, issue creation and editing, board ordering and filters, sprint progress, labels, subtasks, comments, notifications, the My work page and bulk edits with undo. It also checks links shared before the redesign, workspace search, profile changes, sprint and label edits, list sorting and rapid changes on a slow connection. It fails on unexpected HTTP errors or uncaught page exceptions.
 
 To check Kafka, run `docker compose -p workly-test -f docker-compose.yml -f compose.kafka.yml up -d --wait` and repeat the tests. Check delivery with `docker compose -p workly-test exec postgres psql -U postgres -d workly -c "select status, count(*) from outbox_events group by status"`. Allow a few seconds for the publisher to finish.
 

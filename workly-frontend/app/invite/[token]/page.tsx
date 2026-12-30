@@ -1,138 +1,62 @@
 "use client";
 
-import { use, useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
-import { Building2, CheckCircle2 } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
-import { Skeleton } from "@/components/ui/skeleton";
 import Link from "next/link";
+import { use, useEffect } from "react";
+import { useRouter } from "next/navigation";
+import { useAcceptInvite, useDeclineInvite, useMyInvites } from "@/hooks/use-queries";
 import { useAuth } from "@/lib/auth";
-import { useMyInvites, useAcceptInvite, useDeclineInvite } from "@/hooks/use-queries";
+import { formatTimestamp } from "@/lib/format";
+import { AuthPage, AuthTitle } from "@/components/public/auth-page";
 
 export default function InvitePage({ params }: { params: Promise<{ token: string }> }) {
   const { token } = use(params);
   const router = useRouter();
-  const { isAuthenticated, isLoading: authLoading } = useAuth();
-  const [error, setError] = useState<string | null>(null);
-
-  const { data: invites, isLoading } = useMyInvites(isAuthenticated);
-  const invite = invites?.find((item) => item.token === token);
-  const acceptInvite = useAcceptInvite();
-  const declineInvite = useDeclineInvite();
+  const { user, isAuthenticated, isLoading: checking } = useAuth();
+  const { data: invites, isPending } = useMyInvites(isAuthenticated);
+  const invite = invites?.find((i) => i.token === token);
+  const accept = useAcceptInvite();
+  const decline = useDeclineInvite();
+  const busy = accept.isPending || decline.isPending;
 
   useEffect(() => {
-    if (!authLoading && !isAuthenticated) {
-      // Redirect to login with return URL
-      router.push(`/login?redirect=/invite/${token}`);
-    }
-  }, [authLoading, isAuthenticated, router, token]);
+    if (!checking && !isAuthenticated) router.replace(`/login?redirect=/invite/${token}`);
+  }, [checking, isAuthenticated, router, token]);
 
-  const handleAccept = async () => {
-    try {
-      setError(null);
-      await acceptInvite.mutateAsync(token);
-      router.push("/app/orgs");
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to accept invite");
-    }
-  };
-
-  const handleDecline = async () => {
-    try {
-      setError(null);
-      await declineInvite.mutateAsync(token);
-      router.push("/app/orgs");
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to decline invite");
-    }
-  };
-
-  if (authLoading || isLoading) {
-    return (
-      <div className="flex min-h-screen items-center justify-center bg-background p-4">
-        <Card className="w-full max-w-md">
-          <CardHeader className="text-center">
-            <Skeleton className="mx-auto h-12 w-12 rounded-full" />
-            <Skeleton className="mx-auto mt-4 h-6 w-48" />
-            <Skeleton className="mx-auto mt-2 h-4 w-64" />
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <Skeleton className="h-4 w-full" />
-            <Skeleton className="h-4 w-3/4" />
-          </CardContent>
-          <CardFooter className="flex gap-3">
-            <Skeleton className="h-10 flex-1" />
-            <Skeleton className="h-10 flex-1" />
-          </CardFooter>
-        </Card>
-      </div>
-    );
-  }
-
-  if (!isAuthenticated) {
-    return null;
-  }
-
-  if (invite?.status !== "PENDING") {
-    return (
-      <main className="mx-auto max-w-md space-y-4 p-8">
-        <h1 className="text-xl font-semibold">{invite ? invite.orgName : "Invitation unavailable"}</h1>
-        <p>{invite ? `This invitation is ${invite.status.toLowerCase()}.` : "Check that you signed in with the invited email address."}</p>
-        <Link href="/app/invites" className="underline">View my invitations</Link>
-      </main>
-    );
-  }
-
+  // Keep the buttons in place while an answer is sent and the list reloads.
+  const answered = accept.isSuccess || decline.isSuccess;
   return (
-    <div className="flex min-h-screen items-center justify-center bg-background p-4">
-      <Card className="w-full max-w-md">
-        <CardHeader className="text-center">
-          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-primary/10">
-            <Building2 className="h-6 w-6 text-primary" />
-          </div>
-          <CardTitle className="mt-4">You&apos;ve been invited</CardTitle>
-          <CardDescription>
-            Join {invite.orgName} as {invite.invitedRole.toLowerCase()}
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          {error && (
-            <div className="rounded-md bg-destructive/10 p-3 text-sm text-destructive">
-              {error}
+    <AuthPage>
+      <div>
+        {checking || !isAuthenticated || isPending ? (
+          <p className="text-muted" role="status">Loading the invitation</p>
+        ) : invite && (invite.status === "PENDING" || busy || answered) ? (
+          <>
+            <AuthTitle title={`Join ${invite.orgName}`}>
+              This invitation is for {user?.email}. You join as {invite.invitedRole === "MEMBER" ? "a member" : `an ${invite.invitedRole.toLowerCase()}`}.
+            </AuthTitle>
+            <div className="row">
+              <button
+                className="btn btn-lg btn-primary"
+                disabled={busy || answered}
+                onClick={() => accept.mutate(token, { onSuccess: () => router.push(`/app/orgs/${invite.orgId}`) })}
+              >
+                Accept invitation
+              </button>
+              <button className="btn btn-lg" disabled={busy || answered} onClick={() => decline.mutate(token, { onSuccess: () => router.push("/app") })}>
+                Decline
+              </button>
             </div>
-          )}
-          <div className="rounded-lg border border-border bg-muted/30 p-4 text-center">
-            <p className="text-sm text-muted-foreground">
-              This invitation expires on {new Date(invite.expiresAt).toLocaleDateString()}.
-            </p>
-          </div>
-        </CardContent>
-        <CardFooter className="flex gap-3">
-          <Button
-            variant="outline"
-            className="flex-1 bg-transparent"
-            onClick={handleDecline}
-            disabled={declineInvite.isPending || acceptInvite.isPending}
-          >
-            {declineInvite.isPending ? "Declining..." : "Decline"}
-          </Button>
-          <Button
-            className="flex-1"
-            onClick={handleAccept}
-            disabled={acceptInvite.isPending || declineInvite.isPending}
-          >
-            {acceptInvite.isPending ? (
-              "Accepting..."
-            ) : (
-              <>
-                <CheckCircle2 className="mr-2 h-4 w-4" />
-                Accept Invite
-              </>
-            )}
-          </Button>
-        </CardFooter>
-      </Card>
-    </div>
+            <p className="text-muted">This invitation expires on {formatTimestamp(invite.expiresAt)}.</p>
+          </>
+        ) : (
+          <>
+            <AuthTitle title={invite ? invite.orgName : "Invitation unavailable"}>
+              {invite ? `This invitation is ${invite.status.toLowerCase()}.` : `No invitation for ${user?.email} matches this link. Log in with the invited email address.`}
+            </AuthTitle>
+            <Link className="btn btn-lg" href="/app/invites">See my invitations</Link>
+          </>
+        )}
+      </div>
+    </AuthPage>
   );
 }

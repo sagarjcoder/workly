@@ -1,720 +1,279 @@
 "use client";
 
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueries, useQuery, useQueryClient, type QueryKey, type UseQueryResult } from "@tanstack/react-query";
+import { toast } from "sonner";
 import {
+  activityApi,
+  columnApi,
+  commentApi,
+  inviteApi,
+  issueApi,
+  labelApi,
+  notificationApi,
   orgApi,
   projectApi,
-  boardApi,
-  columnApi,
-  issueApi,
-  inviteApi,
-  notificationApi,
-  commentApi,
-  labelApi,
   sprintApi,
   subtaskApi,
-  activityApi,
 } from "@/lib/api";
-import type {
-  CreateIssueRequest,
-  UpdateIssueRequest,
-  MoveIssueRequest,
-} from "@/lib/types";
-import { useToast } from "@/hooks/use-toast";
+import type { CreateIssueRequest } from "@/lib/types";
 
-// Organization hooks
-export function useOrganizations() {
-  return useQuery({
-    queryKey: ["organizations"],
-    queryFn: () => orgApi.list(),
-  });
-}
-
-export function useOrganization(orgId: number | null) {
-  return useQuery({
-    queryKey: ["organization", orgId],
-    queryFn: () => orgApi.get(orgId!),
-    enabled: !!orgId,
-  });
-}
-
-export function useCreateOrganization() {
-  const queryClient = useQueryClient();
-  const { toast } = useToast();
-
+/** Runs a change, refreshes the affected queries, then reports the result. */
+function useAction<Input, Output>(
+  run: (input: Input) => Promise<Output>,
+  affected: (input: Input) => QueryKey[],
+  message?: string
+) {
+  const client = useQueryClient();
   return useMutation({
-    mutationFn: (name: string) => orgApi.create(name),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["organizations"] });
-      toast({ title: "Organization created", description: "Your new organization is ready." });
+    mutationFn: run,
+    onSuccess: async (_, input) => {
+      await Promise.all(affected(input).map((queryKey) => client.invalidateQueries({ queryKey })));
+      if (message) toast(message);
     },
     onError: (error: Error) => {
-      toast({ title: "Error", description: error.message, variant: "destructive" });
+      toast.error(error.message);
     },
   });
 }
 
-export function useUpdateOrganization() {
-  const queryClient = useQueryClient();
-  const { toast } = useToast();
-
-  return useMutation({
-    mutationFn: ({ orgId, data }: { orgId: number; data: { name?: string } }) => orgApi.update(orgId, data),
-    onSuccess: (_, { orgId }) => {
-      queryClient.invalidateQueries({ queryKey: ["organization", orgId] });
-      queryClient.invalidateQueries({ queryKey: ["organizations"] });
-      toast({ title: "Organization updated" });
-    },
-    onError: (error: Error) => {
-      toast({ title: "Error", description: error.message, variant: "destructive" });
-    },
-  });
+type Id = number | null;
+interface InOrg {
+  orgId: number;
+}
+interface InProject extends InOrg {
+  projectId: number;
+}
+interface InIssue extends InProject {
+  issueId: number;
 }
 
-export function useDeleteOrganization() {
-  const queryClient = useQueryClient();
-  const { toast } = useToast();
+/* ---------- Organizations ---------- */
 
-  return useMutation({
-    mutationFn: (orgId: number) => orgApi.delete(orgId),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["organizations"] });
-      toast({ title: "Organization deleted" });
-    },
-    onError: (error: Error) => {
-      toast({ title: "Error", description: error.message, variant: "destructive" });
-    },
-  });
-}
+export const useOrganizations = () => useQuery({ queryKey: ["organizations"], queryFn: orgApi.list });
 
-// Organization members hooks
-export function useOrgMembers(orgId: number | null) {
-  return useQuery({
-    queryKey: ["orgMembers", orgId],
-    queryFn: () => orgApi.getMembers(orgId!),
-    enabled: !!orgId,
-  });
-}
+export const useOrgMembers = (orgId: Id) =>
+  useQuery({ queryKey: ["orgMembers", orgId], queryFn: () => orgApi.getMembers(orgId!), enabled: !!orgId });
 
-// Invite hooks
-export function useMyInvites(enabled = true) {
-  return useQuery({
-    queryKey: ["my-invites"],
-    staleTime: 0,
-    queryFn: () => inviteApi.myInvites(),
-    enabled,
-  });
-}
+export const useCreateOrganization = () =>
+  useAction((name: string) => orgApi.create(name), () => [["organizations"]], "Organization created");
 
-export function useInvites(orgId: number | null) {
-  return useQuery({
-    queryKey: ["invites", orgId],
-    queryFn: () => inviteApi.list(orgId!),
-    enabled: !!orgId,
-  });
-}
+export const useUpdateOrganization = () =>
+  useAction((i: InOrg & { name: string }) => orgApi.update(i.orgId, { name: i.name }), () => [["organizations"]], "Changes saved");
 
-export function useCreateInvite() {
-  const queryClient = useQueryClient();
-  const { toast } = useToast();
+export const useDeleteOrganization = () =>
+  useAction((orgId: number) => orgApi.delete(orgId), () => [["organizations"], ["notifications"]], "Organization deleted");
 
-  return useMutation({
-    mutationFn: ({ orgId, email, role }: { orgId: number; email: string; role: string }) =>
-      inviteApi.create(orgId, email, role),
-    onSuccess: (_, { orgId }) => {
-      queryClient.invalidateQueries({ queryKey: ["invites", orgId] });
-      toast({ title: "Invitation created", description: "Share the link with your teammate." });
-    },
-    onError: (error: Error) => {
-      toast({ title: "Error", description: error.message, variant: "destructive" });
-    },
-  });
-}
+/* ---------- Invitations ---------- */
 
-export function useRevokeInvite() {
-  const queryClient = useQueryClient();
-  const { toast } = useToast();
+export const useMyInvites = (enabled = true) =>
+  useQuery({ queryKey: ["myInvites"], queryFn: inviteApi.myInvites, staleTime: 0, enabled });
 
-  return useMutation({
-    mutationFn: ({ inviteId }: { inviteId: number; orgId: number }) => inviteApi.revoke(inviteId),
-    onSuccess: (_, { orgId }) => {
-      queryClient.invalidateQueries({ queryKey: ["invites", orgId] });
-      toast({ title: "Invite revoked" });
-    },
-    onError: (error: Error) => {
-      toast({ title: "Error", description: error.message, variant: "destructive" });
-    },
-  });
-}
+export const useInvites = (orgId: Id) =>
+  useQuery({ queryKey: ["invites", orgId], queryFn: () => inviteApi.list(orgId!), enabled: !!orgId });
 
+export const useCreateInvite = () =>
+  useAction((i: InOrg & { email: string; role: string }) => inviteApi.create(i.orgId, i.email, i.role), (i) => [["invites", i.orgId]]);
 
-export function useAcceptInvite() {
-  const queryClient = useQueryClient();
-  const { toast } = useToast();
+export const useRevokeInvite = () =>
+  useAction((i: InOrg & { inviteId: number }) => inviteApi.revoke(i.inviteId), (i) => [["invites", i.orgId]], "Invite revoked");
 
-  return useMutation({
-    mutationFn: (token: string) => inviteApi.accept(token),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["my-invites"] });
-      queryClient.invalidateQueries({ queryKey: ["organizations"] });
-      toast({ title: "Invite accepted", description: "You have joined the organization." });
-    },
-    onError: (error: Error) => {
-      toast({ title: "Error", description: error.message, variant: "destructive" });
-    },
-  });
-}
+export const useAcceptInvite = () =>
+  useAction((token: string) => inviteApi.accept(token), () => [["myInvites"], ["organizations"]], "Invitation accepted");
 
-export function useDeclineInvite() {
-  const queryClient = useQueryClient();
-  const { toast } = useToast();
+export const useDeclineInvite = () =>
+  useAction((token: string) => inviteApi.decline(token), () => [["myInvites"]], "Invitation declined");
 
-  return useMutation({
-    mutationFn: (token: string) => inviteApi.decline(token),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["my-invites"] });
-      toast({ title: "Invite declined" });
-    },
-    onError: (error: Error) => {
-      toast({ title: "Error", description: error.message, variant: "destructive" });
-    },
-  });
-}
+/* ---------- Projects ---------- */
 
-// Project hooks
-export function useProjects(orgId: number | null) {
-  return useQuery({
-    queryKey: ["projects", orgId],
-    queryFn: () => projectApi.list(orgId!),
-    enabled: !!orgId,
-  });
-}
+export const useProjects = (orgId: Id) =>
+  useQuery({ queryKey: ["projects", orgId], queryFn: () => projectApi.list(orgId!), enabled: !!orgId });
 
-export function useProject(orgId: number | null, projectId: number | null) {
-  return useQuery({
-    queryKey: ["project", orgId, projectId],
-    queryFn: () => projectApi.get(orgId!, projectId!),
-    enabled: !!orgId && !!projectId,
-  });
-}
+export const useCreateProject = () =>
+  useAction((i: InOrg & { name: string }) => projectApi.create(i.orgId, i.name), (i) => [["projects", i.orgId]], "Project created");
 
-export function useCreateProject() {
-  const queryClient = useQueryClient();
-  const { toast } = useToast();
+export const useUpdateProject = () =>
+  useAction((i: InProject & { name: string }) => projectApi.update(i.orgId, i.projectId, { name: i.name }), (i) => [["projects", i.orgId]], "Name saved");
 
-  return useMutation({
-    mutationFn: ({ orgId, name }: { orgId: number; name: string }) => projectApi.create(orgId, name),
-    onSuccess: (_, { orgId }) => {
-      queryClient.invalidateQueries({ queryKey: ["projects", orgId] });
-      toast({ title: "Project created", description: "Your new project is ready." });
-    },
-    onError: (error: Error) => {
-      toast({ title: "Error", description: error.message, variant: "destructive" });
-    },
-  });
-}
+export const useDeleteProject = () =>
+  useAction((i: InProject) => projectApi.delete(i.orgId, i.projectId), (i) => [["projects", i.orgId], ["notifications"]], "Project deleted");
 
-export function useUpdateProject() {
-  const queryClient = useQueryClient();
-  const { toast } = useToast();
-
-  return useMutation({
-    mutationFn: ({ orgId, projectId, data }: { orgId: number; projectId: number; data: { name?: string } }) =>
-      projectApi.update(orgId, projectId, data),
-    onSuccess: (_, { orgId, projectId }) => {
-      queryClient.invalidateQueries({ queryKey: ["project", orgId, projectId] });
-      queryClient.invalidateQueries({ queryKey: ["projects", orgId] });
-      toast({ title: "Project updated" });
-    },
-    onError: (error: Error) => {
-      toast({ title: "Error", description: error.message, variant: "destructive" });
-    },
-  });
-}
-
-export function useDeleteProject() {
-  const queryClient = useQueryClient();
-  const { toast } = useToast();
-
-  return useMutation({
-    mutationFn: ({ orgId, projectId }: { orgId: number; projectId: number }) => projectApi.delete(orgId, projectId),
-    onSuccess: (_, { orgId }) => {
-      queryClient.invalidateQueries({ queryKey: ["projects", orgId] });
-      toast({ title: "Project deleted" });
-    },
-    onError: (error: Error) => {
-      toast({ title: "Error", description: error.message, variant: "destructive" });
-    },
-  });
-}
-
-// Project members hooks
-export function useProjectMembers(orgId: number | null, projectId: number | null) {
-  return useQuery({
+export const useProjectMembers = (orgId: Id, projectId: Id) =>
+  useQuery({
     queryKey: ["projectMembers", orgId, projectId],
     queryFn: () => projectApi.getMembers(orgId!, projectId!),
     enabled: !!orgId && !!projectId,
   });
-}
 
-export function useAddProjectMember() {
-  const queryClient = useQueryClient();
-  const { toast } = useToast();
+export const useAddProjectMember = () =>
+  useAction(
+    (i: InProject & { userId: number; role: string }) => projectApi.addMember(i.orgId, i.projectId, i.userId, i.role),
+    (i) => [["projectMembers", i.orgId, i.projectId]],
+    "Member added"
+  );
 
-  return useMutation({
-    mutationFn: ({ orgId, projectId, userId, role }: { orgId: number; projectId: number; userId: number; role: string }) =>
-      projectApi.addMember(orgId, projectId, userId, role),
-    onSuccess: (_, { orgId, projectId }) => {
-      queryClient.invalidateQueries({ queryKey: ["projectMembers", orgId, projectId] });
-      toast({ title: "Member added" });
-    },
-    onError: (error: Error) => {
-      toast({ title: "Error", description: error.message, variant: "destructive" });
-    },
-  });
-}
+export const useRemoveProjectMember = () =>
+  useAction(
+    (i: InProject & { userId: number }) => projectApi.removeMember(i.orgId, i.projectId, i.userId),
+    (i) => [["projectMembers", i.orgId, i.projectId], ["issues", i.orgId, i.projectId], ["projects", i.orgId]],
+    "Member removed"
+  );
 
-export function useRemoveProjectMember() {
-  const queryClient = useQueryClient();
-  const { toast } = useToast();
+/* ---------- Columns, labels and sprints ---------- */
 
-  return useMutation({
-    mutationFn: ({ orgId, projectId, userId }: { orgId: number; projectId: number; userId: number }) =>
-      projectApi.removeMember(orgId, projectId, userId),
-    onSuccess: (_, { orgId, projectId }) => {
-      queryClient.invalidateQueries({ queryKey: ["projectMembers", orgId, projectId] });
-      queryClient.invalidateQueries({ queryKey: ["issues", orgId, projectId] });
-      queryClient.invalidateQueries({ queryKey: ["issue", orgId, projectId] });
-      toast({ title: "Member removed" });
-    },
-    onError: (error: Error) => {
-      toast({ title: "Error", description: error.message, variant: "destructive" });
-    },
-  });
-}
-
-// Board hooks
-export function useBoard(orgId: number | null, projectId: number | null) {
-  return useQuery({
-    queryKey: ["board", orgId, projectId],
-    queryFn: () => boardApi.get(orgId!, projectId!),
-    enabled: !!orgId && !!projectId,
-  });
-}
-
-// Column hooks
-export function useColumns(orgId: number | null, projectId: number | null) {
-  return useQuery({
+export const useColumns = (orgId: Id, projectId: Id) =>
+  useQuery({
     queryKey: ["columns", orgId, projectId],
     queryFn: () => columnApi.list(orgId!, projectId!),
     enabled: !!orgId && !!projectId,
   });
-}
 
-export function useCreateColumn() {
-  const queryClient = useQueryClient();
-  const { toast } = useToast();
+const columnKeys = (i: InProject): QueryKey[] => [["columns", i.orgId, i.projectId]];
 
-  return useMutation({
-    mutationFn: ({ orgId, projectId, name }: { orgId: number; projectId: number; name: string }) =>
-      columnApi.create(orgId, projectId, name),
-    onSuccess: (_, { orgId, projectId }) => {
-      queryClient.invalidateQueries({ queryKey: ["columns", orgId, projectId] });
-      toast({ title: "Column created" });
-    },
-    onError: (error: Error) => {
-      toast({ title: "Error", description: error.message, variant: "destructive" });
-    },
-  });
-}
+export const useCreateColumn = () =>
+  useAction((i: InProject & { name: string }) => columnApi.create(i.orgId, i.projectId, i.name), columnKeys);
 
-export function useUpdateColumn() {
-  const queryClient = useQueryClient();
-  const { toast } = useToast();
+export const useRenameColumn = () =>
+  useAction((i: InProject & { columnId: number; name: string }) => columnApi.update(i.orgId, i.projectId, i.columnId, { name: i.name }), columnKeys);
 
-  return useMutation({
-    mutationFn: ({ orgId, projectId, columnId, data }: { orgId: number; projectId: number; columnId: number; data: { name?: string; orderIndex?: number } }) =>
-      columnApi.update(orgId, projectId, columnId, data),
-    onSuccess: (_, { orgId, projectId }) => {
-      queryClient.invalidateQueries({ queryKey: ["columns", orgId, projectId] });
-      toast({ title: "Column updated" });
-    },
-    onError: (error: Error) => {
-      toast({ title: "Error", description: error.message, variant: "destructive" });
-    },
-  });
-}
+/** Saves the given left-to-right order. Only columns that changed place are sent. */
+export const useReorderColumns = () =>
+  useAction(async (i: InProject & { columns: { id: number; orderIndex: number }[] }) => {
+    for (const [orderIndex, column] of i.columns.entries()) {
+      if (column.orderIndex !== orderIndex) await columnApi.update(i.orgId, i.projectId, column.id, { orderIndex });
+    }
+  }, columnKeys);
 
-export function useDeleteColumn() {
-  const queryClient = useQueryClient();
-  const { toast } = useToast();
+export const useDeleteColumn = () =>
+  useAction((i: InProject & { columnId: number }) => columnApi.delete(i.orgId, i.projectId, i.columnId), columnKeys, "Column deleted");
 
-  return useMutation({
-    mutationFn: ({ orgId, projectId, columnId }: { orgId: number; projectId: number; columnId: number }) =>
-      columnApi.delete(orgId, projectId, columnId),
-    onSuccess: (_, { orgId, projectId }) => {
-      queryClient.invalidateQueries({ queryKey: ["columns", orgId, projectId] });
-      queryClient.invalidateQueries({ queryKey: ["issues", orgId, projectId] });
-      toast({ title: "Column deleted" });
-    },
-    onError: (error: Error) => {
-      toast({ title: "Error", description: error.message, variant: "destructive" });
-    },
-  });
-}
-
-// Issue hooks
-export function useIssues(orgId: number | null, projectId: number | null, params?: { columnId?: number; status?: string }) {
-  return useQuery({
-    queryKey: ["issues", orgId, projectId, params],
-    queryFn: () => issueApi.list(orgId!, projectId!, params),
-    enabled: !!orgId && !!projectId,
-  });
-}
-
-export function useIssue(orgId: number | null, projectId: number | null, issueId: number | null) {
-  return useQuery({
-    queryKey: ["issue", orgId, projectId, issueId],
-    queryFn: () => issueApi.get(orgId!, projectId!, issueId!),
-    enabled: !!orgId && !!projectId && !!issueId,
-  });
-}
-
-export function useCreateIssue() {
-  const queryClient = useQueryClient();
-  const { toast } = useToast();
-
-  return useMutation({
-    mutationFn: ({
-      orgId,
-      projectId,
-      data,
-    }: {
-      orgId: number;
-      projectId: number;
-      data: CreateIssueRequest;
-    }) => issueApi.create(orgId, projectId, data),
-    onSuccess: (_, { orgId, projectId }) => {
-      queryClient.invalidateQueries({ queryKey: ["issues", orgId, projectId] });
-      queryClient.invalidateQueries({ queryKey: ["activity", orgId, projectId] });
-      queryClient.invalidateQueries({ queryKey: ["sprints", orgId, projectId] });
-      toast({ title: "Issue created" });
-    },
-    onError: (error: Error) => {
-      toast({ title: "Error", description: error.message, variant: "destructive" });
-    },
-  });
-}
-
-export function useUpdateIssue() {
-  const queryClient = useQueryClient();
-  const { toast } = useToast();
-
-  return useMutation({
-    mutationFn: ({
-      orgId,
-      projectId,
-      issueId,
-      data,
-    }: {
-      orgId: number;
-      projectId: number;
-      issueId: number;
-      data: UpdateIssueRequest;
-    }) => issueApi.update(orgId, projectId, issueId, data),
-    onSuccess: (_, { orgId, projectId, issueId }) => {
-      queryClient.invalidateQueries({ queryKey: ["issue", orgId, projectId, issueId] });
-      queryClient.invalidateQueries({ queryKey: ["issues", orgId, projectId] });
-      queryClient.invalidateQueries({ queryKey: ["activity", orgId, projectId] });
-      queryClient.invalidateQueries({ queryKey: ["sprints", orgId, projectId] });
-      toast({ title: "Issue updated" });
-    },
-    onError: (error: Error) => {
-      toast({ title: "Error", description: error.message, variant: "destructive" });
-    },
-  });
-}
-
-export function useMoveIssue() {
-  const queryClient = useQueryClient();
-
-  return useMutation({
-    mutationFn: ({
-      orgId,
-      projectId,
-      issueId,
-      data,
-    }: {
-      orgId: number;
-      projectId: number;
-      issueId: number;
-      data: MoveIssueRequest;
-    }) => issueApi.move(orgId, projectId, issueId, data),
-    onSuccess: (_, { orgId, projectId, issueId }) => {
-      queryClient.invalidateQueries({ queryKey: ["issue", orgId, projectId, issueId] });
-      queryClient.invalidateQueries({ queryKey: ["issues", orgId, projectId] });
-      queryClient.invalidateQueries({ queryKey: ["activity", orgId, projectId] });
-      queryClient.invalidateQueries({ queryKey: ["sprints", orgId, projectId] });
-    },
-  });
-}
-
-// Issue comment hooks
-export function useIssueComments(
-  orgId: number | null,
-  projectId: number | null,
-  issueId: number | null
-) {
-  return useQuery({
-    queryKey: ["issueComments", orgId, projectId, issueId],
-    queryFn: () => commentApi.list(orgId!, projectId!, issueId!),
-    enabled: !!orgId && !!projectId && !!issueId,
-  });
-}
-
-export function useAddIssueComment() {
-  const queryClient = useQueryClient();
-  const { toast } = useToast();
-
-  return useMutation({
-    mutationFn: ({
-      orgId,
-      projectId,
-      issueId,
-      body,
-    }: {
-      orgId: number;
-      projectId: number;
-      issueId: number;
-      body: string;
-    }) => commentApi.add(orgId, projectId, issueId, body),
-    onSuccess: (_, { orgId, projectId, issueId }) => {
-      queryClient.invalidateQueries({
-        queryKey: ["issueComments", orgId, projectId, issueId],
-      });
-      queryClient.invalidateQueries({ queryKey: ["activity", orgId, projectId] });
-      toast({ title: "Comment added" });
-    },
-    onError: (error: Error) => {
-      toast({
-        title: "Error",
-        description: error.message,
-        variant: "destructive",
-      });
-    },
-  });
-}
-
-export function useDeleteIssueComment() {
-  const queryClient = useQueryClient();
-  const { toast } = useToast();
-
-  return useMutation({
-    mutationFn: ({
-      orgId,
-      projectId,
-      issueId,
-      commentId,
-    }: {
-      orgId: number;
-      projectId: number;
-      issueId: number;
-      commentId: number;
-    }) => commentApi.delete(orgId, projectId, issueId, commentId),
-    onSuccess: (_, { orgId, projectId, issueId }) => {
-      queryClient.invalidateQueries({
-        queryKey: ["issueComments", orgId, projectId, issueId],
-      });
-      toast({ title: "Comment deleted" });
-    },
-    onError: (error: Error) => {
-      toast({
-        title: "Error",
-        description: error.message,
-        variant: "destructive",
-      });
-    },
-  });
-}
-
-// Notification hooks
-export function useNotifications(enabled: boolean, page = 0, size = 5, unreadOnly = false) {
-  return useQuery({
-    queryKey: ["notifications", { page, size, unreadOnly }],
-    queryFn: () => notificationApi.list(page, size, unreadOnly),
-    staleTime: 0,
-    enabled,
-  });
-}
-
-export function useUnreadNotificationCount(enabled: boolean) {
-  return useQuery({
-    queryKey: ["notifications", "unreadCount"],
-    queryFn: () => notificationApi.unreadCount(),
-    enabled,
-    refetchInterval: 60_000, // keep reasonably fresh
-  });
-}
-
-export function useMarkNotificationRead() {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: notificationApi.markAsRead,
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["notifications"] }),
-  });
-}
-
-export function useMarkAllNotificationsRead() {
-  const queryClient = useQueryClient();
-
-  return useMutation({
-    mutationFn: () => notificationApi.markAllAsRead(),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["notifications"] });
-      queryClient.invalidateQueries({ queryKey: ["notifications", "unreadCount"] });
-    },
-  });
-}
-
-// Label hooks
-export function useLabels(orgId: number | null, projectId: number | null) {
-  return useQuery({
+export const useLabels = (orgId: Id, projectId: Id) =>
+  useQuery({
     queryKey: ["labels", orgId, projectId],
     queryFn: () => labelApi.list(orgId!, projectId!),
     enabled: !!orgId && !!projectId,
   });
-}
 
-export function useCreateLabel() {
-  const queryClient = useQueryClient();
-  const { toast } = useToast();
-  return useMutation({
-    mutationFn: ({ orgId, projectId, name, color }: { orgId: number; projectId: number; name: string; color: string }) =>
-      labelApi.create(orgId, projectId, { name, color }),
-    onSuccess: (_, { orgId, projectId }) => {
-      queryClient.invalidateQueries({ queryKey: ["labels", orgId, projectId] });
-      toast({ title: "Label created" });
-    },
-    onError: (error: Error) => {
-      toast({ title: "Error", description: error.message, variant: "destructive" });
-    },
-  });
-}
+const labelKeys = (i: InProject): QueryKey[] => [["labels", i.orgId, i.projectId], ["issues", i.orgId, i.projectId]];
 
-export function useDeleteLabel() {
-  const queryClient = useQueryClient();
-  const { toast } = useToast();
-  return useMutation({
-    mutationFn: ({ orgId, projectId, labelId }: { orgId: number; projectId: number; labelId: number }) =>
-      labelApi.delete(orgId, projectId, labelId),
-    onSuccess: (_, { orgId, projectId }) => {
-      queryClient.invalidateQueries({ queryKey: ["labels", orgId, projectId] });
-      queryClient.invalidateQueries({ queryKey: ["issues", orgId, projectId] });
-      queryClient.invalidateQueries({ queryKey: ["issue", orgId, projectId] });
-      toast({ title: "Label deleted" });
-    },
-    onError: (error: Error) => {
-      toast({ title: "Error", description: error.message, variant: "destructive" });
-    },
-  });
-}
+export const useCreateLabel = () =>
+  useAction((i: InProject & { name: string; color: string }) => labelApi.create(i.orgId, i.projectId, { name: i.name, color: i.color }), labelKeys);
 
-// Sprint hooks
-export function useSprints(orgId: number | null, projectId: number | null) {
-  return useQuery({
+export const useUpdateLabel = () =>
+  useAction((i: InProject & { labelId: number; name?: string; color?: string }) => labelApi.update(i.orgId, i.projectId, i.labelId, { name: i.name, color: i.color }), labelKeys);
+
+export const useDeleteLabel = () =>
+  useAction((i: InProject & { labelId: number }) => labelApi.delete(i.orgId, i.projectId, i.labelId), labelKeys, "Label deleted");
+
+export const useSprints = (orgId: Id, projectId: Id) =>
+  useQuery({
     queryKey: ["sprints", orgId, projectId],
     queryFn: () => sprintApi.list(orgId!, projectId!),
     enabled: !!orgId && !!projectId,
   });
+
+export interface SprintInput {
+  name?: string;
+  goal?: string;
+  status?: string;
+  startDate?: string;
+  endDate?: string;
 }
 
-export function useActiveSprint(orgId: number | null, projectId: number | null) {
-  return useQuery({
-    queryKey: ["sprints", orgId, projectId, "active"],
-    queryFn: () => sprintApi.active(orgId!, projectId!),
-    enabled: !!orgId && !!projectId,
-  });
+const sprintKeys = (i: InProject): QueryKey[] => [["sprints", i.orgId, i.projectId]];
+
+export const useCreateSprint = () =>
+  useAction((i: InProject & { data: SprintInput & { name: string } }) => sprintApi.create(i.orgId, i.projectId, i.data), sprintKeys, "Sprint created");
+
+export const useUpdateSprint = () =>
+  useAction((i: InProject & { sprintId: number; data: SprintInput }) => sprintApi.update(i.orgId, i.projectId, i.sprintId, i.data), sprintKeys);
+
+export const useDeleteSprint = () =>
+  useAction(
+    (i: InProject & { sprintId: number }) => sprintApi.delete(i.orgId, i.projectId, i.sprintId),
+    (i) => [["sprints", i.orgId, i.projectId], ["issues", i.orgId, i.projectId]],
+    "Sprint deleted"
+  );
+
+/* ---------- Issues. Edits and moves are in use-issue-actions.ts. ---------- */
+
+export const useCreateIssue = () =>
+  useAction(
+    (i: InProject & { data: CreateIssueRequest }) => issueApi.create(i.orgId, i.projectId, i.data),
+    (i) => [["issues", i.orgId, i.projectId], ["activity", i.orgId, i.projectId], ["sprints", i.orgId, i.projectId]]
+  );
+
+export const useSubtasks = (i: InIssue) =>
+  useQuery({ queryKey: ["subtasks", i.orgId, i.projectId, i.issueId], queryFn: () => subtaskApi.list(i.orgId, i.projectId, i.issueId) });
+
+const subtaskKeys = (i: InIssue): QueryKey[] => [["subtasks", i.orgId, i.projectId, i.issueId]];
+
+export const useAddSubtask = () =>
+  useAction((i: InIssue & { title: string }) => subtaskApi.add(i.orgId, i.projectId, i.issueId, i.title), subtaskKeys);
+
+export const useUpdateSubtask = () =>
+  useAction((i: InIssue & { subtaskId: number; done: boolean }) => subtaskApi.update(i.orgId, i.projectId, i.issueId, i.subtaskId, { done: i.done }), subtaskKeys);
+
+export const useDeleteSubtask = () =>
+  useAction((i: InIssue & { subtaskId: number }) => subtaskApi.delete(i.orgId, i.projectId, i.issueId, i.subtaskId), subtaskKeys);
+
+export const useComments = (i: InIssue) =>
+  useQuery({ queryKey: ["comments", i.orgId, i.projectId, i.issueId], queryFn: () => commentApi.list(i.orgId, i.projectId, i.issueId) });
+
+export const useAddComment = () =>
+  useAction(
+    (i: InIssue & { body: string }) => commentApi.add(i.orgId, i.projectId, i.issueId, i.body),
+    (i) => [["comments", i.orgId, i.projectId, i.issueId], ["activity", i.orgId, i.projectId]]
+  );
+
+export const useDeleteComment = () =>
+  useAction(
+    (i: InIssue & { commentId: number }) => commentApi.delete(i.orgId, i.projectId, i.issueId, i.commentId),
+    (i) => [["comments", i.orgId, i.projectId, i.issueId]],
+    "Comment deleted"
+  );
+
+export const useActivity = (orgId: number, projectId: number, limit = 10) =>
+  useQuery({ queryKey: ["activity", orgId, projectId, limit], queryFn: () => activityApi.list(orgId, projectId, limit) });
+
+/* ---------- The same data for every project in an organization ---------- */
+
+/** An error matters only when there is nothing to show. A failed refresh keeps the data on screen. */
+export const loadError = ({ data, error }: Pick<UseQueryResult, "data" | "error">) => (data === undefined ? error : null);
+
+function combineLists<T>(results: UseQueryResult<T[]>[]) {
+  return {
+    items: results.flatMap((r) => r.data ?? []),
+    lists: results.map((r) => r.data ?? []),
+    isLoading: results.some((r) => r.isLoading),
+    errors: results.map(loadError),
+  };
 }
 
-export function useCreateSprint() {
-  const queryClient = useQueryClient();
-  const { toast } = useToast();
-  return useMutation({
-    mutationFn: ({ orgId, projectId, data }: { orgId: number; projectId: number; data: { name: string; goal?: string; startDate?: string; endDate?: string } }) =>
-      sprintApi.create(orgId, projectId, data),
-    onSuccess: (_, { orgId, projectId }) => {
-      queryClient.invalidateQueries({ queryKey: ["sprints", orgId, projectId] });
-      toast({ title: "Sprint created" });
-    },
-    onError: (error: Error) => {
-      toast({ title: "Error", description: error.message, variant: "destructive" });
-    },
-  });
-}
+const forProjects = <T>(name: string, orgId: Id, projectIds: number[], list: (orgId: number, projectId: number) => Promise<T[]>) =>
+  projectIds.map((id) => ({ queryKey: [name, orgId, id], queryFn: () => list(orgId!, id) }));
 
-export function useUpdateSprint() {
-  const queryClient = useQueryClient();
-  const { toast } = useToast();
-  return useMutation({
-    mutationFn: ({ orgId, projectId, sprintId, data }: { orgId: number; projectId: number; sprintId: number; data: { name?: string; goal?: string; status?: string; startDate?: string; endDate?: string } }) =>
-      sprintApi.update(orgId, projectId, sprintId, data),
-    onSuccess: (_, { orgId, projectId }) => {
-      queryClient.invalidateQueries({ queryKey: ["sprints", orgId, projectId] });
-      toast({ title: "Sprint updated" });
-    },
-    onError: (error: Error) => {
-      toast({ title: "Error", description: error.message, variant: "destructive" });
-    },
-  });
-}
+export const useIssuesOf = (orgId: Id, projectIds: number[]) =>
+  useQueries({ queries: forProjects("issues", orgId, projectIds, issueApi.list), combine: combineLists });
 
-// Subtask hooks
-export function useSubtasks(orgId: number | null, projectId: number | null, issueId: number | null) {
-  return useQuery({
-    queryKey: ["subtasks", orgId, projectId, issueId],
-    queryFn: () => subtaskApi.list(orgId!, projectId!, issueId!),
-    enabled: !!orgId && !!projectId && !!issueId,
-  });
-}
+export const useColumnsOf = (orgId: Id, projectIds: number[]) =>
+  useQueries({ queries: forProjects("columns", orgId, projectIds, columnApi.list), combine: combineLists });
 
-export function useAddSubtask() {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: ({ orgId, projectId, issueId, title }: { orgId: number; projectId: number; issueId: number; title: string }) =>
-      subtaskApi.add(orgId, projectId, issueId, title),
-    onSuccess: (_, { orgId, projectId, issueId }) => {
-      queryClient.invalidateQueries({ queryKey: ["subtasks", orgId, projectId, issueId] });
-    },
-  });
-}
+export const useSprintsOf = (orgId: Id, projectIds: number[]) =>
+  useQueries({ queries: forProjects("sprints", orgId, projectIds, sprintApi.list), combine: combineLists });
 
-export function useUpdateSubtask() {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: ({ orgId, projectId, issueId, subtaskId, data }: { orgId: number; projectId: number; issueId: number; subtaskId: number; data: { title?: string; done?: boolean } }) =>
-      subtaskApi.update(orgId, projectId, issueId, subtaskId, data),
-    onSuccess: (_, { orgId, projectId, issueId }) => {
-      queryClient.invalidateQueries({ queryKey: ["subtasks", orgId, projectId, issueId] });
-    },
-  });
-}
+export const useProjectMembersOf = (orgId: Id, projectIds: number[]) =>
+  useQueries({ queries: forProjects("projectMembers", orgId, projectIds, projectApi.getMembers), combine: combineLists });
 
-export function useDeleteSubtask() {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: ({ orgId, projectId, issueId, subtaskId }: { orgId: number; projectId: number; issueId: number; subtaskId: number }) =>
-      subtaskApi.delete(orgId, projectId, issueId, subtaskId),
-    onSuccess: (_, { orgId, projectId, issueId }) => {
-      queryClient.invalidateQueries({ queryKey: ["subtasks", orgId, projectId, issueId] });
-    },
-  });
-}
+/* ---------- Notifications ---------- */
 
-// Activity feed hook
-export function useActivity(orgId: number | null, projectId: number | null, limit = 20) {
-  return useQuery({
-    queryKey: ["activity", orgId, projectId, limit],
-    queryFn: () => activityApi.list(orgId!, projectId!, limit),
-    enabled: !!orgId && !!projectId,
-  });
-}
+export const useNotifications = (page: number, size: number) =>
+  useQuery({ queryKey: ["notifications", page, size], queryFn: () => notificationApi.list(page, size), staleTime: 0 });
+
+export const useUnreadCount = () =>
+  useQuery({ queryKey: ["notifications", "unread"], queryFn: notificationApi.unreadCount, refetchInterval: 60_000 });
+
+export const useMarkNotificationRead = () =>
+  useAction((id: number) => notificationApi.markAsRead(id), () => [["notifications"]]);
+
+export const useMarkAllNotificationsRead = () =>
+  useAction(() => notificationApi.markAllAsRead(), () => [["notifications"]]);
