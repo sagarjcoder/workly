@@ -43,7 +43,18 @@ docker stop workly-test-relay
 docker compose -p worklytestvm down --volumes
 ```
 
-`tests/connectors.py` uses a separate app-only project with the private database and Kafka broker in `worklyserverqa`. Follow the verify job in `.github/workflows/workly.yml` for the exact commands. It exercises the narrow setup layout and checks for a published outbox row. Run only against the disposable projects. Remove `worklyconnectorqa` first with both Compose files, then tear down `worklyserverqa` including its Kafka overlay.
+Run `tests/connectors.py` on two fresh, disposable Compose projects. It checks the narrow setup layout and verifies that Workly publishes an event through Kafka. The app-only project connects to the private PostgreSQL database and Kafka broker in `worklyserverqa`. Free port 18420 before starting.
+
+```sh
+export WORKLY_BIND=127.0.0.1
+WORKLY_SETUP=off WORKLY_PORT=18420 docker compose -p worklyserverqa up -d --build --wait
+docker compose -p worklyserverqa -f docker-compose.yml -f compose.kafka.yml up -d --wait kafka
+docker exec worklyserverqa-postgres-1 createdb -U postgres connector
+WORKLY_SETUP=auto WORKLY_PORT=18432 docker compose -p worklyconnectorqa -f compose.app.yml -f tests/connectors.yml up -d --no-build --wait
+python tests/connectors.py
+```
+
+Remove the disposable `worklyconnectorqa` project first using both Compose files. Then remove `worklyserverqa` including its Kafka overlay.
 
 ## Planning, operators and events
 
