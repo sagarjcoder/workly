@@ -19,6 +19,10 @@ func (r *request) files() any {
 		}
 		r.decode(&in)
 		name := field(in.Name, 1, 160)
+		quota := r.one("SELECT quota_mb FROM instance_admin FOR UPDATE")["quotaMb"].(int32)
+		if quota > 0 {
+			require(r.exists("SELECT 1 FROM issue_files HAVING coalesce(sum(octet_length(content)),0)+$1::bigint <= $2::bigint", len(in.Content), int64(quota)<<20), 409, "Attachment storage limit reached")
+		}
 		require(!strings.ContainsAny(name, "/\\\x00\r\n") && name != "." && name != "..", 400, "Invalid name")
 		require(len(in.Content) > 0 && len(in.Content) <= 3<<20, 400, "Choose a nonempty file up to 3 MiB")
 		return r.one("INSERT INTO issue_files(issue_id,uploader_id,name,content) VALUES($1,$2,$3,$4) RETURNING "+fields, r.issue, r.user, name, in.Content)

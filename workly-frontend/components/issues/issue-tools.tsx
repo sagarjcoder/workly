@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Paperclip, X } from "lucide-react";
 import { toast } from "sonner";
+import { PlanningFields } from './planning';
 import { useWorkspace } from "@/components/workspace";
 import { useShell } from "@/components/shell/app-shell";
 import { useConfirm } from "@/components/ui/modal";
@@ -77,8 +78,9 @@ export function IssueTools({ issue }: { issue: IssueResponse }) {
   const total = hours.data?.reduce((sum, entry) => sum + entry.minutes, 0) ?? 0;
   return (
     <details className="border-line my-3 border-y py-3" onToggle={(e) => setOpen(e.currentTarget.open)}>
-      <summary className="text-muted cursor-pointer font-medium">{issue.kind} · Links, files & time{issue.blockerId ? ` · Blocked by ${issueKey(issue.blockerId)}` : ""}</summary>
+      <summary className="text-muted cursor-pointer font-medium">{issue.kind} · Links, files & time · Planning{issue.blockerId ? ` · Blocked by ${issueKey(issue.blockerId)}` : ""}</summary>
       <fieldset className="mt-3 grid min-w-0 gap-3" disabled={change.isPending}>
+        {open && <PlanningFields issue={issue} update={update} />}
         <label>Issue type
           <select className="input" value={issue.kind} onChange={(e) => update({ kind: e.target.value })}>
             {["Task", "Bug", "Story", "Epic", "Improvement"].map((t) => <option key={t}>{t}</option>)}

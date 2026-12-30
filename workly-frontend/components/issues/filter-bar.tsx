@@ -7,6 +7,7 @@ import { useUrlState } from "@/hooks/use-url-state";
 import { columnLabel, FILTER_KEYS, hasFilters, PRIORITIES, readFilters, STATUSES, statusForColumn } from "@/lib/issues";
 import { MenuItem, MenuLabel, useMenu } from "@/components/ui/menu";
 import { Avatar, PriorityIcon, StatusIcon, Swatch } from "@/components/ui/pieces";
+import { SavedViews } from './planning';
 import { useWorkspace } from "@/components/workspace";
 
 interface Option {
@@ -92,6 +93,7 @@ export function FilterBar({ projectId, hideStatus, children }: { projectId: numb
         </button>
       )}
       <span className="flex-1" />
+      <SavedViews projectId={projectId} />
       {children}
     </div>
   );

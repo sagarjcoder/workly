@@ -1,5 +1,6 @@
 "use client";
 
+import { Brand } from "@/components/brand";
 import Link from "next/link";
 import type { ComponentType, ReactNode } from "react";
 import { useParams, usePathname, useRouter } from "next/navigation";
@@ -36,7 +37,7 @@ export function Sidebar({ open }: { open: boolean }) {
   const { projectId } = useParams<{ projectId?: string }>();
   const pathname = usePathname();
   const base = `/app/orgs/${orgId}`;
-  const mine = issues.filter((i) => i.assigneeId === userId && isOpen(i)).length;
+  const mine = issues.filter((i) => (i.assigneeId === userId || i.collaboratorIds.includes(userId)) && isOpen(i)).length;
 
   return (
     <>
@@ -47,7 +48,7 @@ export function Sidebar({ open }: { open: boolean }) {
         onClick={(event) => (event.target as Element).closest("a") && setNavOpen(false)}
       >
         <button className="sidebar-account" onClick={(e) => openMenu(e.currentTarget, <OrgMenu />)}>
-          <span className="brand-mark">W</span>
+          <Brand compact />
           <span className="flex-1 truncate font-semibold">{org?.name ?? "Workly"}</span>
           <ChevronsUpDown size={16} />
         </button>

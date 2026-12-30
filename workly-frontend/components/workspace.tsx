@@ -67,7 +67,7 @@ function useWorkspaceChanges(orgId: number) {
       for (const project of next.projects) {
         const prev = last.projects.find((p) => p.id === project.id);
         if (prev && prev.revision !== project.revision) {
-          for (const key of ["columns", "issues", "sprints", "labels", "projectMembers", "files", "hours", "archived", "comments", "subtasks", "activity"]) {
+          for (const key of ["planning", "links", "columns", "issues", "sprints", "labels", "projectMembers", "files", "hours", "archived", "comments", "subtasks", "activity"]) {
             invalidate([key, orgId, project.id]);
           }
         }

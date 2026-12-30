@@ -35,10 +35,14 @@ var workSQL string
 //go:embed 003_workflows.sql
 var workflowSQL string
 
+//go:embed 004_planning.sql
+var planningSQL string
+
 //go:embed openapi.json
 var spec []byte
 
 type app struct {
+	cache                   *boardCache
 	settings                Settings
 	guard                   throttle
 	db                      *pgxpool.Pool
@@ -151,7 +155,7 @@ func migrate(ctx context.Context, db *pgxpool.Pool) error {
 		if _, err := tx.Exec(ctx, "CREATE TABLE IF NOT EXISTS workly_migrations (version integer PRIMARY KEY, applied_at timestamptz DEFAULT now())"); err != nil {
 			return err
 		}
-		for version, sql := range []string{schema, accessSQL, workSQL, workflowSQL} {
+		for version, sql := range []string{schema, accessSQL, workSQL, workflowSQL, planningSQL} {
 			tag, err := tx.Exec(ctx, "INSERT INTO workly_migrations(version) VALUES($1) ON CONFLICT DO NOTHING", version)
 			if err != nil {
 				return err
@@ -169,7 +173,9 @@ func migrate(ctx context.Context, db *pgxpool.Pool) error {
 func (a *app) handler() http.Handler {
 	mux := http.NewServeMux()
 	a.routes(mux)
+	mux.HandleFunc("POST /hooks/git", a.receiveChange)
 	if os.Getenv("WORKLY_STATE") != "" {
+		mux.HandleFunc("POST /server/control", a.control)
 		mux.Handle("/setup", setupHandler(false, a.settings))
 	}
 	mux.HandleFunc("GET /health", a.health)
@@ -247,6 +253,12 @@ func main() {
 		return
 	}
 	a.db = database(ctx, a.settings.Database)
+	a.cache = openCache()
+	if a.cache != nil {
+		defer a.cache.client.Close()
+	}
+	a.db.Exec(ctx, "UPDATE snapshots SET state='Interrupted' WHERE state='Running' AND started<now()-interval '2 hours'")
+	go a.jobs(ctx)
 	if a.settings.Mail.Host != "" {
 		go a.deliver(ctx)
 	}

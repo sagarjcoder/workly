@@ -1,0 +1,20 @@
+name: Feature request
+description: Suggest a workflow for self-hosted teams
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What is difficult for your team today?
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: What should a successful workflow look like?
+    validations:
+      required: true
+  - type: textarea
+    id: context
+    attributes:
+      label: Team size and hosting constraints
+      description: Please avoid customer data, server names and secrets.

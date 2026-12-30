@@ -1,0 +1,29 @@
+name: Bug report
+description: Report unexpected behavior using a disposable example
+body:
+  - type: markdown
+    attributes:
+      value: Please use SECURITY.md for sensitive reports. Remove secrets and personal information.
+  - type: input
+    id: version
+    attributes:
+      label: Workly version or commit
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment
+      description: Include OS, browser, Docker Compose version and bundled or external services.
+  - type: textarea
+    id: steps
+    attributes:
+      label: How can we reproduce this?
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: What did you expect and what happened?
+    validations:
+      required: true

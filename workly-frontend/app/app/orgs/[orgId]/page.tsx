@@ -29,7 +29,7 @@ export default function MyWorkPage() {
   const [view, setView] = useState<"assigneeId" | "reporterId">("assigneeId");
   const [day, setDay] = useState<number | null>(null);
 
-  const mine = issues.filter((i) => i[view] === userId && isOpen(i)).sort(byDueDate);
+  const mine = issues.filter((i) => (i[view] === userId || (view === "assigneeId" && i.collaboratorIds.includes(userId))) && isOpen(i)).sort(byDueDate);
   const dueOn = (offset: number) => mine.filter((i) => i.dueDate && daysUntil(i.dueDate) === offset);
   const shown = day === null ? mine : dueOn(day);
   const late = mine.filter(isLate).length;
@@ -162,7 +162,7 @@ function ActiveSprints() {
 function InReview() {
   const { issues, projects, userId, memberName } = useWorkspace();
   const { openIssue } = useShell();
-  const waiting = issues.filter((i) => i.status === "IN_REVIEW" && i.reporterId === userId && i.assigneeId !== userId);
+  const waiting = issues.filter((i) => i.status === "IN_REVIEW" && i.reporterId === userId && i.assigneeId !== userId && !i.collaboratorIds.includes(userId));
   if (!waiting.length) return null;
   return (
     <Section title="In review, reported by you" note={waiting.length}>

@@ -55,7 +55,7 @@ export const useOrgMembers = (orgId: Id) =>
   useQuery({ queryKey: ["orgMembers", orgId], queryFn: () => orgApi.getMembers(orgId!), enabled: !!orgId });
 
 export const useCreateOrganization = () =>
-  useAction((name: string) => orgApi.create(name), () => [["organizations"]], "Organization created");
+  useAction((input: { name: string; demo: boolean }) => orgApi.create(input.name, input.demo), () => [["organizations"]], "Organization created");
 
 export const useUpdateOrganization = () =>
   useAction((i: InOrg & { name: string }) => orgApi.update(i.orgId, { name: i.name }), () => [["organizations"]], "Changes saved");
@@ -89,7 +89,7 @@ export const useProjects = (orgId: Id) =>
   useQuery({ queryKey: ["projects", orgId], queryFn: () => projectApi.list(orgId!), enabled: !!orgId });
 
 export const useCreateProject = () =>
-  useAction((i: InOrg & { name: string }) => projectApi.create(i.orgId, i.name), (i) => [["projects", i.orgId]], "Project created");
+  useAction((i: InOrg & { name: string; template?: string }) => projectApi.create(i.orgId, i.name, i.template), (i) => [["projects", i.orgId]], "Project created");
 
 export const useUpdateProject = () =>
   useAction((i: InProject & { name: string }) => projectApi.update(i.orgId, i.projectId, { name: i.name }), (i) => [["projects", i.orgId]], "Name saved");

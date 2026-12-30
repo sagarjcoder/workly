@@ -36,6 +36,7 @@ type endpoint func(*request) any
 
 func (a *app) routes(mux *http.ServeMux) {
 	route := func(pattern string, fn endpoint) { mux.HandleFunc(pattern, a.wrap(fn)) }
+	mux.HandleFunc("GET /server/brand", a.brand)
 	route("GET /user/changes", (*request).changes)
 	route("GET /auth/options", (*request).options)
 	route("POST /auth/code", (*request).issueCode)
@@ -102,6 +103,10 @@ func (a *app) routes(mux *http.ServeMux) {
 	route("GET "+issue+"/hours", (*request).hours)
 	route("POST "+issue+"/hours", (*request).hours)
 	route("DELETE "+issue+"/hours/{entryId}", (*request).hours)
+	route("GET "+project+"/planning", (*request).planning)
+	route("POST "+project+"/planning", (*request).planning)
+	route("DELETE "+project+"/planning/{itemId}", (*request).planning)
+	route("GET "+issue+"/links", (*request).links)
 	route("GET "+project+"/csv", (*request).csv)
 	route("POST "+project+"/csv", (*request).csv)
 	route("PUT "+issue+"/comments/{commentId}", (*request).comments)
@@ -191,6 +196,9 @@ func (a *app) wrap(fn endpoint) http.HandlerFunc {
 				r.authorize()
 			}
 			data = fn(r)
+			if h.Method != "GET" && h.Method != "HEAD" && r.org != 0 && !strings.HasSuffix(h.Pattern, "/changes") {
+				r.exec("INSERT INTO audit_events(actor_id,org_id,project_id,issue_id,action) VALUES($1,$2,$3,$4,$5)", r.user, r.org, r.project, r.issue, h.Pattern)
+			}
 			if r.project != 0 && h.Method != "GET" && h.Method != "HEAD" {
 				r.exec("UPDATE projects SET revision=revision+1 WHERE id=$1", r.project)
 			}

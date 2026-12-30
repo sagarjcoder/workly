@@ -68,7 +68,7 @@ function Workload() {
         </thead>
         <tbody>
           {members.map((m) => {
-            const open = issues.filter((i) => i.assigneeId === m.userId && isOpen(i));
+            const open = issues.filter((i) => (i.assigneeId === m.userId || i.collaboratorIds.includes(m.userId)) && isOpen(i));
             const late = open.filter(isLate).length;
             return (
               <tr key={m.userId}>

@@ -3450,6 +3450,305 @@
           }
         }
       }
+    },
+    "/orgs/{orgId}/projects/{projectId}/planning": {
+      "get": {
+        "operationId": "listPlanning",
+        "parameters": [
+          {
+            "name": "orgId",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "in": "path"
+          },
+          {
+            "name": "projectId",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "integer",
+                        "format": "int64"
+                      },
+                      "category": {
+                        "type": "string"
+                      },
+                      "name": {
+                        "type": "string"
+                      },
+                      "detail": {
+                        "type": "string"
+                      },
+                      "target": {
+                        "type": "string"
+                      },
+                      "ownerId": {
+                        "type": "integer",
+                        "format": "int64"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "addPlanning",
+        "parameters": [
+          {
+            "name": "orgId",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "in": "path"
+          },
+          {
+            "name": "projectId",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "category": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "detail": {
+                      "type": "string"
+                    },
+                    "target": {
+                      "type": "string"
+                    },
+                    "ownerId": {
+                      "type": "integer",
+                      "format": "int64"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "category": {
+                    "enum": [
+                      "field",
+                      "template",
+                      "release",
+                      "milestone",
+                      "view",
+                      "dashboard",
+                      "rule"
+                    ]
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "detail": {
+                    "type": "string"
+                  },
+                  "target": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/orgs/{orgId}/projects/{projectId}/planning/{itemId}": {
+      "delete": {
+        "operationId": "removePlanning",
+        "parameters": [
+          {
+            "name": "orgId",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "in": "path"
+          },
+          {
+            "name": "projectId",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "in": "path"
+          },
+          {
+            "name": "itemId",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/orgs/{orgId}/projects/{projectId}/issues/{issueId}/links": {
+      "get": {
+        "operationId": "sourceLinks",
+        "parameters": [
+          {
+            "name": "orgId",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "in": "path"
+          },
+          {
+            "name": "projectId",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "in": "path"
+          },
+          {
+            "name": "issueId",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "integer",
+                        "format": "int64"
+                      },
+                      "url": {
+                        "type": "string"
+                      },
+                      "merged": {
+                        "type": "boolean"
+                      },
+                      "createdAt": {
+                        "type": "string"
+                      },
+                      "label": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/server/brand": {
+      "get": {
+        "operationId": "publicBrand",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "brand": {
+                      "type": "string"
+                    },
+                    "logo": {
+                      "type": "string"
+                    },
+                    "directory": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": []
+      }
     }
   },
   "components": {
@@ -3773,6 +4072,37 @@
           },
           "archived": {
             "type": "boolean"
+          },
+          "startOn": {
+            "type": "string"
+          },
+          "repeatEvery": {
+            "enum": [
+              "",
+              "day",
+              "week",
+              "month"
+            ]
+          },
+          "nextRun": {
+            "type": "string"
+          },
+          "customValues": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "milestoneId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "collaboratorIds": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int64"
+            }
           }
         }
       },
@@ -3877,6 +4207,37 @@
           },
           "archived": {
             "type": "boolean"
+          },
+          "startOn": {
+            "type": "string"
+          },
+          "repeatEvery": {
+            "enum": [
+              "",
+              "day",
+              "week",
+              "month"
+            ]
+          },
+          "nextRun": {
+            "type": "string"
+          },
+          "customValues": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "milestoneId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "collaboratorIds": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int64"
+            }
           }
         }
       },
@@ -4044,6 +4405,9 @@
             "type": "string",
             "maxLength": 80,
             "minLength": 2
+          },
+          "demo": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -4057,6 +4421,15 @@
             "type": "string",
             "maxLength": 120,
             "minLength": 2
+          },
+          "template": {
+            "enum": [
+              "",
+              "launch",
+              "operations",
+              "demo",
+              "onboarding"
+            ]
           }
         },
         "required": [
@@ -4203,6 +4576,37 @@
           },
           "archived": {
             "type": "boolean"
+          },
+          "startOn": {
+            "type": "string"
+          },
+          "repeatEvery": {
+            "enum": [
+              "",
+              "day",
+              "week",
+              "month"
+            ]
+          },
+          "nextRun": {
+            "type": "string"
+          },
+          "customValues": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "milestoneId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "collaboratorIds": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int64"
+            }
           }
         },
         "required": [
@@ -4410,6 +4814,9 @@
             "type": "string",
             "maxLength": 72,
             "minLength": 8
+          },
+          "directory": {
+            "type": "boolean"
           }
         },
         "required": [

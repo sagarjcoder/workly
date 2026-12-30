@@ -50,12 +50,20 @@ func (r *request) register() any {
 }
 
 func (r *request) login() any {
-	var in struct{ Email, Password string }
+	var in struct {
+		Email, Password string
+		Directory       bool
+	}
 	r.decode(&in)
 	email := normalizeEmail(in.Email)
 	require(r.guard.allow("login/"+email, 12, 5*time.Minute), 429, "Too many login attempts. Try again later.")
 	users := r.rows("SELECT id,hashed_password FROM users WHERE email=$1 FOR SHARE", email)
-	require(len(users) == 1 && len(in.Password) <= 72 && bcrypt.CompareHashAndPassword([]byte(users[0]["hashedPassword"].(string)), []byte(in.Password)) == nil, 401, "Invalid email or password")
+	require(len(users) == 1, 401, "Invalid email or password")
+	if in.Directory {
+		require(directoryLogin(email, in.Password), 401, "Directory sign-in failed")
+	} else {
+		require(len(in.Password) <= 72 && bcrypt.CompareHashAndPassword([]byte(users[0]["hashedPassword"].(string)), []byte(in.Password)) == nil, 401, "Invalid email or password")
+	}
 	return r.session(users[0]["id"].(int64), email, randomToken())
 }
 

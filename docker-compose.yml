@@ -38,5 +38,6 @@ services:
 
 volumes:
   instance:
+  snapshots:
   psql-db:
   credentials:

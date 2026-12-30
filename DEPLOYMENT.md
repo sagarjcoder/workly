@@ -100,6 +100,10 @@ Append `-f compose.ca.yml` after the selected base file and before `up`. Keep br
 
 ## Backups and upgrades
 
+### Operator controls
+
+Use [server administration](docs/operations.md) for operator access, branding, quotas, local snapshot retention and the optional Redis, directory and webhook configuration. The default install works without those services. Sign in through a private tunnel or HTTPS.
+
 ### Scheduled backups
 
 From a running installation, run `sh scripts/backup.sh /private/backup/path`. Use an absolute path on protected storage outside the checkout. It creates a timestamped private directory, validates the PostgreSQL dump catalog and archives the instance settings, operator key and local `.env` if present. It omits generated JWT and database passwords. A logical restore can generate new ones. For external storage, schedule database backups separately and run `COMPOSE_FILE=compose.app.yml sh scripts/backup.sh /private/backup/path --settings-only`. The script refuses to dump unused local storage.

@@ -1,3 +1,4 @@
+import { Brand } from "@/components/brand";
 import Link from "next/link";
 import type { ReactNode } from "react";
 
@@ -8,8 +9,7 @@ export function PublicFrame({ children }: { children: ReactNode }) {
     <>
       <nav className="public-nav public-pad" aria-label="Main">
         <Link href="/" className="flex items-center gap-2.5 text-base font-semibold text-white">
-          <span className="brand-mark">W</span>
-          Workly
+          <Brand />
         </Link>
         <Link href="/docs" className="wide-only">Installation docs</Link>
         <a href={REPOSITORY} className="wide-only">GitHub</a>

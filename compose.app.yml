@@ -5,6 +5,7 @@ services:
     volumes:
       - credentials:/secrets
       - instance:/state
+      - snapshots:/snapshots
     command:
       - sh
       - -ec
@@ -18,6 +19,8 @@ services:
         fi
         chown -R 10001:10001 /state
         chmod 700 /state
+        chown 10001:10001 /snapshots
+        chmod 700 /snapshots
         for name in jwt postgres; do
           if [ ! -s "/secrets/$$name" ]; then
             head -c 48 /dev/urandom | base64 > "/secrets/$$name.tmp"
@@ -55,11 +58,25 @@ services:
     volumes:
       - credentials:/run/workly:ro
       - instance:/var/lib/workly
+      - snapshots:/snapshots
     environment:
       GOMEMLIMIT: ${GOMEMLIMIT:-224MiB}
       GOMAXPROCS: ${GOMAXPROCS:-2}
       WORKLY_STATE: /var/lib/workly
       WORKLY_SETUP: ${WORKLY_SETUP:-auto}
+      WORKLY_REDIS_URL: ${WORKLY_REDIS_URL:-}
+      WORKLY_GIT_PROJECT: ${WORKLY_GIT_PROJECT:-}
+      WORKLY_GIT_PROVIDER: ${WORKLY_GIT_PROVIDER:-}
+      WORKLY_GIT_SECRET: ${WORKLY_GIT_SECRET:-}
+      WORKLY_WEBHOOK_PROJECT: ${WORKLY_WEBHOOK_PROJECT:-}
+      WORKLY_WEBHOOK_URL: ${WORKLY_WEBHOOK_URL:-}
+      WORKLY_WEBHOOK_FORMAT: ${WORKLY_WEBHOOK_FORMAT:-}
+      WORKLY_WEBHOOK_SECRET: ${WORKLY_WEBHOOK_SECRET:-}
+      WORKLY_WEBHOOK_PRIVATE_HTTP: ${WORKLY_WEBHOOK_PRIVATE_HTTP:-}
+      WORKLY_LDAPS_URL: ${WORKLY_LDAPS_URL:-}
+      WORKLY_LDAPS_DOMAIN: ${WORKLY_LDAPS_DOMAIN:-}
+      WORKLY_LDAPS_BIND: ${WORKLY_LDAPS_BIND:-}
+      WORKLY_VERSION: ${WORKLY_VERSION:-}
       MANAGEMENT_ADDR: ":8081"
       FRONTEND_URL: http://frontend:3000
       DATABASE_URL: ${DATABASE_URL:-${DB_URL:-}}
@@ -95,4 +112,5 @@ services:
       retries: 20
 volumes:
   instance:
+  snapshots:
   credentials:

@@ -60,18 +60,20 @@ export default function OrganizationsPage() {
 function NewOrganization({ onClose }: { onClose: () => void }) {
   const router = useRouter();
   const create = useCreateOrganization();
+  const [demo, setDemo] = useState(false);
   const [name, setName] = useState("");
   return (
     <Modal
       title="New organization"
       onClose={onClose}
-      onSubmit={() => create.mutate(name.trim(), { onSuccess: (org) => router.push(`/app/orgs/${org.id}`) })}
+      onSubmit={() => create.mutate({ name: name.trim(), demo }, { onSuccess: (org) => router.push(`/app/orgs/${org.id}`) })}
       footer={<ModalActions submit="Create organization" busy={create.isPending} onCancel={onClose} />}
     >
       <label className="field">
         <span>Organization name</span>
         <input className="input" autoFocus required minLength={2} maxLength={80} value={name} onChange={(e) => setName(e.target.value)} />
       </label>
+      <label className="row"><input type="checkbox" checked={demo} onChange={(e) => setDemo(e.target.checked)} />Include two demo projects and sample issues</label>
     </Modal>
   );
 }

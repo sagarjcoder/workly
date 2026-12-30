@@ -11,6 +11,7 @@ import { AssigneeMenu, ColumnMenu, DueMenu, EstimateMenu, LabelMenu, PriorityMen
 import { MenuItem, useMenu } from "@/components/ui/menu";
 import { Modal } from "@/components/ui/modal";
 import { Avatar, LabelChips, PriorityIcon, ProjectCode, StatusIcon } from "@/components/ui/pieces";
+import { usePlanning } from "./planning";
 import { useWorkspace } from "@/components/workspace";
 
 interface Draft {
@@ -37,6 +38,8 @@ export function NewIssueDialog({ projectId: initialProject, onClose }: { project
   });
   const [another, setAnother] = useState(false);
   const { data: columns = [] } = useColumns(orgId, projectId);
+  const { items } = usePlanning(projectId);
+  const templates = items.filter((i) => i.category === "template");
   const create = useCreateIssue();
   const openMenu = useMenu();
   const set = (change: Partial<Draft>) => setDraft((old) => ({ ...old, ...change }));
@@ -127,6 +130,16 @@ export function NewIssueDialog({ projectId: initialProject, onClose }: { project
         </>
       }
     >
+      {!!templates.length && <select aria-label="Issue template" className="input" value="" onChange={(e) => {
+        const item = templates.find((t) => t.id === Number(e.target.value));
+        if (item) {
+          const { title, description, kind, priority } = JSON.parse(item.detail);
+          set({ title, description, kind, priority });
+        }
+      }}>
+        <option value="">Apply an issue template…</option>
+        {templates.map((i) => <option key={i.id} value={i.id}>{i.name}</option>)}
+      </select>}
       <input
         id="new-issue-title"
         autoFocus

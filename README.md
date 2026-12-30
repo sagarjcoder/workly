@@ -1,15 +1,25 @@
-# Workly
+<h1 align="center">Workly</h1>
 
-Workly is open-source project management software for small teams and larger organizations. Host it on your own laptop, VM or server. A team of 10–20 can start with one machine and a PostgreSQL database.
+<p align="center"><strong>Open-source project management you can run on your own server.</strong></p>
 
-- Organize teams into workspaces and manage membership by project.
-- Track issues on customizable boards with priorities, labels, assignees and due dates.
-- Plan sprints, estimate story points and follow progress.
-- Link parent issues and blockers, track time, upload files, mention teammates and edit comments.
-- Map columns to progress states, archive and restore issues, and preview CSV imports.
-- Invite by email or link, control membership and transfer ownership. Monitor project changes with automatic refresh.
+<p align="center">
+  <a href="#quick-start">Quick start</a> ·
+  <a href="docs/guide.md">Team guide</a> ·
+  <a href="DEPLOYMENT.md">Self-hosting</a> ·
+  <a href="docs/operations.md">Administration</a> ·
+  <a href="LICENSE">MIT license</a>
+</p>
 
-## Run Workly
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/hero-dark.png">
+  <img alt="Workly board for a website launch. Five teammates track 13 issues across To Do, In Progress, In Review and Done." src="docs/images/hero.png" width="100%">
+</picture>
+
+Workly gives small teams a shared place to plan projects, assign work and track deadlines. Move a card across the board, see how it affects a milestone, and check who has room to take on the next task.
+
+One Docker Compose command starts the Go API, Next.js web app and PostgreSQL 16. The default installation needs **no external API keys, mail server or message broker**.
+
+## Quick start
 
 Install Git and Docker with Compose v2.24 or newer. The first build needs internet access.
 
@@ -19,38 +29,60 @@ cd workly
 docker compose up -d --build --wait
 ```
 
-Open [setup](http://localhost:3000/setup) locally or over HTTPS. From the same Compose project on the VM, read the private operator key.
+> [!IMPORTANT]
+> Port 3000 listens on all interfaces by default. For local use, prefix the last command with `WORKLY_BIND=127.0.0.1`. On a VM, restrict network access and use [HTTPS or an SSH tunnel](DEPLOYMENT.md#first-run) before entering the operator key.
+
+Open [localhost:3000/setup](http://localhost:3000/setup). In the Workly directory on your server, retrieve the private operator key.
 
 ```sh
 docker compose exec backend cat /var/lib/workly/setup-key
 ```
 
-Paste the key into the setup page. Keep it private, including during screen recordings. Choose bundled or external PostgreSQL, test your mail server and optional Kafka, then create the first workspace owner. New installations default to invite-only. Sign in, create a project and add accepted teammates to it. Reopen `/setup` with the key to manage connectors and access.
+1. Paste the key into the setup page. Keep it out of screenshots, recordings and support requests.
+2. Choose bundled PostgreSQL or connect an existing database. Set the address your team will use. **The database choice locks after setup.**
+3. Skip optional connectors or test your own SMTP server and Kafka broker. Create the first workspace owner. New installations default to invite-only.
+4. Sign in and create a project. Choose **Demo · populated board** to try Workly with sample issues, or start with an empty board.
 
-**Small VM deployment** — For a team of about 20, start with 2 GB of RAM for light use and leave Kafka off. Docker builds may require more memory. [See the deployment guide for sizing, HTTPS and backups](DEPLOYMENT.md).
+Already running Workly? [Back up your data and follow the upgrade guide](DEPLOYMENT.md#backups-and-upgrades) before rebuilding.
 
-Port **3000** binds to all interfaces by default. Limit network access before starting the VM. For a local-only install, prefix startup with `WORKLY_BIND=127.0.0.1`. Existing Go installations retain their earlier signup policy until configured. Back up before upgrading.
+## From the first issue to launch
 
-## What runs
+| [Plan the release](docs/images/plan.png) | [Check the workload](docs/images/reports.png) |
+| :--- | :--- |
+| [![Timeline showing tasks leading up to design sign-off and public launch](docs/images/plan.png)](docs/images/plan.png) | [![Project dashboard showing work by teammate and progress by status](docs/images/reports.png)](docs/images/reports.png) |
+| Set start dates, connect issues to milestones and see where tasks overlap. Switch to the calendar for upcoming deadlines. | See open issues, story points and overdue work. Save your preferred widgets and filters for the next team check-in. |
 
-The Go API and Next.js web app share one public address. PostgreSQL 16 stores all work, including in-app notifications. A one-time initialization container generates credentials. There is no required `.env` file, Java runtime or message broker.
+- **Organize work.** Customize [board columns](docs/images/board.png), plan sprints, estimate effort and edit issues in bulk. Import a CSV with a preview or export active issues.
+- **Keep context with the task.** Add assignees, subtasks, blockers, custom fields, files, time entries and comments. Mention a teammate to bring them into the discussion.
+- **Automate follow-up.** Reuse templates, schedule recurring tasks and send deadline reminders to the Workly inbox. A linked merge can close an issue automatically.
+- **Manage access.** Invite people by link or email, grant project access and transfer workspace ownership. Each teammate can see their assignments across projects in **My work**.
 
-| Setup | Command from the repository root |
+[Follow the sample project walkthrough →](docs/guide.md)
+
+## Self-hosting options
+
+For a team of 10–20 people with light usage, start with the default stack. **2 GB RAM is a runtime sizing target.** Building images can require more memory. Allow space for attachments and backups, and [measure usage on your own VM](DEPLOYMENT.md#capacity).
+
+| Deployment | Command from the repository root |
 | --- | --- |
 | Bundled PostgreSQL | `docker compose up -d --build --wait` |
-| External PostgreSQL via setup or `DATABASE_URL` | `docker compose -f compose.app.yml up -d --build --wait` |
+| External PostgreSQL | `docker compose -f compose.app.yml up -d --build --wait` |
+| Bundled PostgreSQL and Redis | `docker compose -f docker-compose.yml -f compose.redis.yml up -d --build --wait` |
 | Bundled PostgreSQL and Kafka | `docker compose -f docker-compose.yml -f compose.kafka.yml up -d --build --wait` |
 | External PostgreSQL and bundled Kafka | `docker compose -f compose.app.yml -f compose.kafka.yml up -d --build --wait` |
 
-For an existing Kafka cluster, set `KAFKA_BOOTSTRAP_SERVERS` in `.env` and use either PostgreSQL command without the Kafka file. See [configuration examples](.env.example) and [backups, upgrades and TLS](DEPLOYMENT.md).
+Use the same Compose files and project name for later commands. For an existing database or broker, see [configuration examples](.env.example) and the [deployment guide](DEPLOYMENT.md).
 
-## Development
+### Server administration
 
-- [Backend](workly-backend/) uses Go, pgx, bcrypt, JWT and franz-go. Run `go test ./...` and `go vet ./...` from that folder.
-- [Frontend](workly-frontend/README.md) uses Next.js, React and TypeScript.
-- [Swagger UI](http://localhost:3000/swagger-ui/) and the [OpenAPI definition](workly-backend/openapi.json) cover the HTTP API.
-- Run `python3 tests/smoke.py http://127.0.0.1:3000` on a **disposable test instance**. It creates test accounts and projects, exercises the non-mail API, and checks permissions, token rotation and transaction rollback. Some test data remains. See [the testing guide](tests/README.md) for isolated setup, the 20-account collaboration check and the Chromium suite.
+Use your operator key at `/admin` to review resource usage and audit history, set branding and upload limits, and schedule or download backups for bundled PostgreSQL. Keep an off-site copy and [test a restore](DEPLOYMENT.md#manual-recovery-and-upgrades). Back up server settings separately. For external PostgreSQL, use your database provider’s backup facilities.
 
-## License
+Reopen `/setup` to manage mail, Kafka, the public address and registration. [Optional connections](docs/operations.md#optional-connections) include Redis, LDAPS, GitHub or GitLab repository events and outgoing webhooks.
+
+## Development and community
+
+- [Go API](workly-backend/) · [Next.js frontend](workly-frontend/README.md) · [OpenAPI definition](workly-backend/openapi.json) · [Local Swagger UI](http://localhost:3000/swagger-ui/)
+- [Testing guide](tests/README.md) covers an isolated installation, email delivery, 20-account collaboration, browser workflows and server administration. Run the suites only against disposable data.
+- [Contributing](CONTRIBUTING.md) · [Roadmap](ROADMAP.md) · [Changelog](CHANGELOG.md) · [Report an issue](https://github.com/sagarjcoder/workly/issues/new/choose) · [Report a security concern privately](SECURITY.md)
 
 Workly is distributed under the [MIT License](LICENSE). Third-party dependencies and fonts retain their own licenses.

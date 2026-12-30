@@ -161,7 +161,7 @@ function Subtasks({ issue }: { issue: IssueResponse }) {
         const checked = update.isPending && update.variables.subtaskId === s.id ? update.variables.done : s.done;
         return (
           <div key={s.id} className="subtask reveal" data-done={checked}>
-            <input type="checkbox" aria-label={s.title} checked={checked} onChange={() => update.mutate({ ...ids, subtaskId: s.id, done: !s.done })} />
+            <input type="checkbox" aria-label={s.title} checked={checked} disabled={update.isPending} onChange={(e) => update.mutate({ ...ids, subtaskId: s.id, done: e.target.checked })} />
             <span className="flex-1">{s.title}</span>
             <button className="icon-btn" aria-label={`Delete subtask ${s.title}`} onClick={() => remove.mutate({ ...ids, subtaskId: s.id })}>
               <X size={16} />

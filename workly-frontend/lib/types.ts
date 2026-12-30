@@ -209,6 +209,12 @@ export type Priority = "HIGHEST" | "HIGH" | "MEDIUM" | "LOW" | "LOWEST";
 export type IssueStatus = "TO_DO" | "IN_PROGRESS" | "IN_REVIEW" | "DONE";
 
 export interface IssueResponse {
+  startOn: string | null;
+  collaboratorIds: number[];
+  customValues: Record<string, string>;
+  milestoneId: number | null;
+  nextRun: string | null;
+  repeatEvery: string;
   kind: string;
   parentId: number | null;
   blockerId: number | null;

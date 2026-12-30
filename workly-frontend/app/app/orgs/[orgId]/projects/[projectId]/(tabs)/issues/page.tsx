@@ -84,9 +84,9 @@ export default function IssueListPage() {
       ...members.map((m) => ({
         id: m.userId,
         title: <><Avatar id={m.userId} name={m.userName} />{m.userName}</>,
-        includes: (i: IssueResponse) => i.assigneeId === m.userId,
+        includes: (i: IssueResponse) => (i.assigneeId === m.userId || i.collaboratorIds.includes(m.userId)),
       })),
-      { id: 0, title: <><Avatar />Unassigned</>, includes: (i: IssueResponse) => !i.assigneeId },
+      { id: 0, title: <><Avatar />Unassigned</>, includes: (i: IssueResponse) => !i.assigneeId && !i.collaboratorIds.length },
     ],
     priority: PRIORITIES.map((p) => ({
       id: p.id,

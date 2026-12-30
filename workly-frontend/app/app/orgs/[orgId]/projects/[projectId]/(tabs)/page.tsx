@@ -81,7 +81,7 @@ function Workload() {
   const { orgId, projectId, base, issues } = useProject();
   const { data: members = [] } = useProjectMembers(orgId, projectId);
   const rows = members
-    .map((member) => ({ member, open: issues.filter((i) => i.assigneeId === member.userId && isOpen(i)) }))
+    .map((member) => ({ member, open: issues.filter((i) => (i.assigneeId === member.userId || i.collaboratorIds.includes(member.userId)) && isOpen(i)) }))
     .sort((a, b) => b.open.length - a.open.length);
   return (
     <Section title="Workload" note="open issues">

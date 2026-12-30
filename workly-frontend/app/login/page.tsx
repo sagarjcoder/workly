@@ -1,5 +1,6 @@
 "use client";
 
+import { useBrand } from "@/components/brand";
 import { authApi } from "@/lib/api";
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
@@ -20,6 +21,8 @@ export default function LoginPage() {
 }
 
 function LoginForm() {
+  const { data: instance } = useBrand();
+  const [directory, setDirectory] = useState(false);
   const invite = useInviteReturn();
   const { data: options, isError } = useQuery({ queryKey: ["auth-options"], queryFn: authApi.options });
   const router = useRouter();
@@ -39,7 +42,7 @@ function LoginForm() {
     setBusy(true);
     setError("");
     try {
-      await login(email, password, remember);
+      await login(email, password, remember, directory);
     } catch (problem) {
       setError(problem instanceof Error ? problem.message : "Workly could not log you in. Try again.");
       setBusy(false);
@@ -51,6 +54,10 @@ function LoginForm() {
       <AuthTitle title="Log in">{invite ? "Log in with the invited email address to answer the invitation." : "Welcome back."}</AuthTitle>
       <FormError message={error} />
       <TextField label="Email" id="email" type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} />
+      {instance?.directory && <label className="row">
+        <input type="checkbox" checked={directory} onChange={(e) => setDirectory(e.target.checked)} />
+        Use company directory password
+      </label>}
       <PasswordField autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />
       <label className="row">
         <input id="remember" type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} />

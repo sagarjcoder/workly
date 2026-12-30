@@ -53,7 +53,7 @@ export const needsAttention = (issues: IssueResponse[], columnName: (id: number)
     .filter(
       (i) =>
         isOpen(i) &&
-        (isLate(i) || !!i.blockerId || isBlockedColumn(columnName(i.columnId)) || (!i.assigneeId && priorityRank(i.priority) < 3))
+        (isLate(i) || !!i.blockerId || isBlockedColumn(columnName(i.columnId)) || (!i.assigneeId && !i.collaboratorIds.length && priorityRank(i.priority) < 3))
     )
     .sort((a, b) => Number(isLate(b)) - Number(isLate(a)) || priorityRank(a.priority) - priorityRank(b.priority));
 
@@ -98,8 +98,9 @@ export const hasFilters = (filters: IssueFilters) => Object.values(filters).some
 export function matchesFilters(issue: IssueResponse, filters: IssueFilters) {
   const allows = <T>(selected: T[], value: T) => !selected.length || selected.includes(value);
   return (
-    `${issue.title} ${issueKey(issue.id)}`.toLowerCase().includes(filters.text.trim().toLowerCase()) &&
-    allows(filters.assignee, issue.assigneeId ?? 0) &&
+    `${issue.title} ${issueKey(issue.id)} ${Object.values(issue.customValues).join(" ")}`.toLowerCase().includes(filters.text.trim().toLowerCase()) &&
+    (!filters.assignee.length || [issue.assigneeId, ...issue.collaboratorIds].some((id) => id && filters.assignee.includes(id)) ||
+      (!issue.assigneeId && !issue.collaboratorIds.length && filters.assignee.includes(0))) &&
     allows(filters.column, issue.columnId) &&
     allows(filters.status, issue.status) &&
     allows(filters.priority, issue.priority) &&

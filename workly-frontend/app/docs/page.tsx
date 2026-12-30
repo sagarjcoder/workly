@@ -17,6 +17,7 @@ export default function DocsPage() {
         </p>
         <CommandBlock>docker compose exec backend cat /var/lib/workly/setup-key</CommandBlock>
         <p>Select PostgreSQL, connect an optional SMTP server or Kafka broker, and create the workspace owner. New installations default to invitations only.</p>
+        <p>Server operators can open <a className="text-link" href="/admin">Server administration</a> with their private operator key to monitor usage, backups, branding and activity.</p>
         <h2 className="mt-5">Use your own services</h2>
         <p>
           For managed PostgreSQL, start the application stack alone and enter your URL in setup. You can also set <code>DATABASE_URL</code> in <code>.env</code>.

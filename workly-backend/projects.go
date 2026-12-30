@@ -36,11 +36,20 @@ func (r *request) newOrg(user int64, name string) object {
 }
 
 func (r *request) organizations() any {
-	var in struct{ Name string }
+	var in struct {
+		Name string
+		Demo bool
+	}
 	switch r.Method {
 	case "POST":
 		r.decode(&in)
-		return r.newOrg(r.user, field(in.Name, 2, 80))
+		org := r.newOrg(r.user, field(in.Name, 2, 80))
+		r.org = org["id"].(int64)
+		if in.Demo {
+			r.createProject("Spring launch", "demo")
+			r.createProject("Operations", "operations")
+		}
+		return org
 	case "PUT":
 		r.admin()
 		r.decode(&in)
@@ -65,26 +74,12 @@ func (r *request) organizations() any {
 const projectFields = "id,org_id,name,slug,created_at,updated_at"
 
 func (r *request) projects() any {
-	var in struct{ Name string }
+	var in struct{ Name, Template string }
 	switch r.Method {
 	case "POST":
 		r.admin()
 		r.decode(&in)
-		name := field(in.Name, 2, 120)
-		r.one("SELECT id FROM organizations WHERE id=$1 FOR UPDATE", r.org)
-		base := slug(name, "project")
-		key := base
-		for i := 2; r.exists("SELECT id FROM projects WHERE org_id=$1 AND slug=$2", r.org, key); i++ {
-			key = base + "-" + strconv.Itoa(i)
-		}
-		p := r.one(`INSERT INTO projects(name,org_id,slug,created_by_user_id,created_at,updated_at)
-    VALUES($1,$2,$3,$4,now(),now()) RETURNING `+projectFields, name, r.org, key, r.user)
-		r.exec("INSERT INTO project_members(project_id,user_id,role,created_at) VALUES($1,$2,'ADMIN',now())", p["id"], r.user)
-		board := r.one("INSERT INTO boards(project_id,created_at,updated_at) VALUES($1,now(),now()) RETURNING id", p["id"])
-		for i, label := range []string{"TO DO", "IN PROGRESS", "IN REVIEW", "DONE"} {
-			r.exec("INSERT INTO columns(board_id,name,order_index,created_at,updated_at) VALUES($1,$2,$3,now(),now())", board["id"], label, i)
-		}
-		return p
+		return r.createProject(in.Name, in.Template)
 	case "PUT":
 		r.decode(&in)
 		r.exec("UPDATE projects SET name=$1,updated_at=now() WHERE id=$2", field(in.Name, 2, 120), r.project)
@@ -143,4 +138,26 @@ func (r *request) members() any {
 		return nil
 	}
 	return r.rows(fields+"project_members m JOIN users u ON u.id=m.user_id WHERE project_id=$1 ORDER BY m.id", r.project)
+}
+
+func (r *request) createProject(name, template string) object {
+	name = field(name, 2, 120)
+	r.one("SELECT id FROM organizations WHERE id=$1 FOR UPDATE", r.org)
+	base := slug(name, "project")
+	key := base
+	for i := 2; r.exists("SELECT id FROM projects WHERE org_id=$1 AND slug=$2", r.org, key); i++ {
+		key = base + "-" + strconv.Itoa(i)
+	}
+	p := r.one(`INSERT INTO projects(name,org_id,slug,created_by_user_id,created_at,updated_at)
+    VALUES($1,$2,$3,$4,now(),now()) RETURNING `+projectFields, name, r.org, key, r.user)
+	r.exec("INSERT INTO project_members(project_id,user_id,role,created_at) VALUES($1,$2,'ADMIN',now())", p["id"], r.user)
+	board := r.one("INSERT INTO boards(project_id,created_at,updated_at) VALUES($1,now(),now()) RETURNING id", p["id"])
+	for i, label := range []string{"TO DO", "IN PROGRESS", "IN REVIEW", "DONE"} {
+		r.exec("INSERT INTO columns(board_id,name,order_index,created_at,updated_at) VALUES($1,$2,$3,now(),now())", board["id"], label, i)
+	}
+	if template != "" {
+		r.project = p["id"].(int64)
+		r.seed(template)
+	}
+	return p
 }

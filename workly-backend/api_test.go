@@ -30,7 +30,7 @@ func TestOpenAPIPaths(t *testing.T) {
 			}
 		}
 	}
-	if count < 79 {
+	if count < 84 {
 		t.Errorf("Missing operations, found %d", count)
 	}
 }

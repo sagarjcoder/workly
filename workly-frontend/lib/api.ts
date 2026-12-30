@@ -176,10 +176,10 @@ export const authApi = {
   reset: (email: string, code: string, password: string) =>
     apiRequest("/auth/reset", { method: "POST", skipAuth: true, body: JSON.stringify({ email, code, password }) }),
   logoutAll: () => apiRequest("/user/logout-all", { method: "POST" }),
-  login: (email: string, password: string, remember = true) =>
+  login: (email: string, password: string, remember = true, directory = false) =>
     apiRequest<{ accessToken: string; userId: number }>(remember ? "/auth/login" : "/auth/login?remember=false", {
       method: "POST",
-      body: JSON.stringify({ email, password }),
+      body: JSON.stringify({ email, password, directory }),
       skipAuth: true,
     }),
 
@@ -220,10 +220,10 @@ export const userApi = {
 export const orgApi = {
   list: () => apiRequest<{ id: number; name: string; slug: string; createdAt: string }[]>("/orgs"),
   get: (orgId: number) => apiRequest<{ id: number; name: string; slug: string; createdAt: string }>(`/orgs/${orgId}`),
-  create: (name: string) =>
+  create: (name: string, demo = false) =>
     apiRequest<{ id: number; name: string; slug: string; createdAt: string }>("/orgs", {
       method: "POST",
-      body: JSON.stringify({ name }),
+      body: JSON.stringify({ name, demo }),
     }),
   update: (orgId: number, data: { name?: string }) =>
     apiRequest<{ id: number; name: string; slug: string; createdAt: string }>(`/orgs/${orgId}`, {
@@ -282,10 +282,10 @@ export const projectApi = {
     apiRequest<{ id: number; orgId: number; name: string; slug: string; createdAt: string; updatedAt: string }[]>(`/orgs/${orgId}/projects`),
   get: (orgId: number, projectId: number) =>
     apiRequest<{ id: number; orgId: number; name: string; slug: string; createdAt: string; updatedAt: string }>(`/orgs/${orgId}/projects/${projectId}`),
-  create: (orgId: number, name: string) =>
+  create: (orgId: number, name: string, template?: string) =>
     apiRequest<{ id: number; orgId: number; name: string; slug: string; createdAt: string; updatedAt: string }>(`/orgs/${orgId}/projects`, {
       method: "POST",
-      body: JSON.stringify({ name }),
+      body: JSON.stringify({ name, template }),
     }),
   update: (orgId: number, projectId: number, data: { name?: string }) =>
     apiRequest<{ id: number; orgId: number; name: string; slug: string; createdAt: string; updatedAt: string }>(`/orgs/${orgId}/projects/${projectId}`, {

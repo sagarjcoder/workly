@@ -1,0 +1,15 @@
+# Optional private cache. No host port or persistent storage.
+services:
+  redis:
+    image: redis:7.4-alpine
+    restart: unless-stopped
+    mem_limit: 128m
+    command: ["redis-server", "--save", "", "--appendonly", "no", "--maxmemory", "64mb", "--maxmemory-policy", "allkeys-lru"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 2s
+      retries: 10
+  backend:
+    environment:
+      WORKLY_REDIS_URL: redis://redis:6379/0

@@ -10,6 +10,7 @@ export function NewProjectDialog({ onClose }: { onClose: () => void }) {
   const { orgId } = useWorkspace();
   const router = useRouter();
   const create = useCreateProject();
+  const [template, setTemplate] = useState("");
   const [name, setName] = useState("");
   return (
     <Modal
@@ -17,7 +18,7 @@ export function NewProjectDialog({ onClose }: { onClose: () => void }) {
       onClose={onClose}
       onSubmit={() =>
         create.mutate(
-          { orgId, name: name.trim() },
+          { orgId, name: name.trim(), template },
           {
             onSuccess: (project) => {
               onClose();
@@ -32,6 +33,16 @@ export function NewProjectDialog({ onClose }: { onClose: () => void }) {
         <span>Project name</span>
         <input className="input" autoFocus required minLength={2} maxLength={120} placeholder="Website refresh" value={name} onChange={(e) => setName(e.target.value)} />
       </label>
+      <label className="field">Project template
+        <select className="input" value={template} onChange={(e) => setTemplate(e.target.value)}>
+          <option value="">Blank board</option>
+          <option value="launch">Product launch</option>
+          <option value="operations">Weekly operations</option>
+          <option value="onboarding">Employee onboarding</option>
+          <option value="demo">Demo · populated board</option>
+        </select>
+      </label>
+      {template && <p className="text-muted">Adds starter issues assigned to you with sample dates and estimates.</p>}
       <p className="text-muted">
         The project starts with four columns: To Do, In Progress, In Review and Done. You can change them on the board.
       </p>

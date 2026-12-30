@@ -68,6 +68,8 @@ export default function ProjectLayout({ children }: { children: ReactNode }) {
           { href: `${base}/board${query}`, label: "Board" },
           { href: `${base}/issues${query}`, label: "List" },
           { href: `${base}/sprints${query}`, label: "Sprints" },
+          { href: `${base}/plan${query}`, label: "Plan" },
+          { href: `${base}/reports${query}`, label: "Reports" },
           { href: `${base}/members`, label: "Members" },
           { href: `${base}/settings`, label: "Settings" },
         ]}

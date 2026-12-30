@@ -3,7 +3,7 @@ import os
 import re
 import secrets
 import unittest
-from datetime import date, timedelta
+from datetime import date, timedelta, datetime, timezone
 from urllib.parse import urlsplit
 
 from playwright.sync_api import expect, sync_playwright
@@ -79,7 +79,11 @@ class Workly(unittest.TestCase):
         token = (actor or self.owner)["accessToken"]
         self.page.add_init_script("localStorage.accessToken ||= '" + token + "'")
         self.page.goto(BASE + "/app" + path)
-        self.page.locator("header h1").first.wait_for()
+        if re.search(r"/issues/[0-9]+$", path):
+            # Loaded issue pages replace the loading heading with a breadcrumb.
+            self.page.get_by_role("button", name="Copy link", exact=True).first.wait_for()
+        else:
+            self.page.locator("header h1").first.wait_for()
 
     def saved(self, method="PUT", part=""):
         """Waits for a successful write, because the screen changes before the server answers."""
@@ -406,6 +410,7 @@ class Workly(unittest.TestCase):
         expect(dark).to_have_count(0)
         p.keyboard.press("Control+k")
         p.get_by_placeholder("Search issues, projects and pages").fill("Launch")
+        expect(p.get_by_role("option", name="Launch").first).to_be_visible()
         p.keyboard.press("Enter")
         p.wait_for_url("**/board")
         p.locator("header h1").wait_for()
@@ -968,6 +973,74 @@ class Workly(unittest.TestCase):
         expect(text(p, "First card")).to_be_visible()
         self.issue("From another browser")
         expect(text(p, "From another browser")).to_be_visible(timeout=15000)
+
+
+
+    def test_planning_workflow(self):
+        p = self.page
+        self.join(project=True)
+        item = self.issue("Review plan", dueDate=datetime.now(timezone.utc).date().isoformat())
+        self.visit(self.project + "/settings")
+        def setting(kind, name):
+            p.get_by_label("Add to project").select_option(kind)
+            p.get_by_label("Setting name").fill(name)
+            if kind == "milestone":
+                p.get_by_label("Target date").fill(datetime.now(timezone.utc).date().isoformat())
+            with self.saved("POST", "/planning"):
+                button(p, "Add setting").click()
+            expect(text(p, name)).to_be_visible()
+        setting("field", "Client name")
+        setting("milestone", "Launch window")
+        setting("rule", "Notify reporter")
+        self.visit(self.issues + "/" + str(item["id"]))
+        p.locator("summary").filter(has_text="Links, files").click()
+        with self.saved():
+            p.get_by_label("Milestone or release").select_option(label="Launch window")
+        p.get_by_label("Client name").fill("Orchid")
+        with self.saved():
+            p.get_by_label("Client name").press("Tab")
+        p.get_by_text("Additional assignees", exact=False).first.click()
+        with self.saved():
+            p.get_by_role("checkbox", name="Guest").click()
+        expect(p.get_by_role("checkbox", name="Guest")).to_be_checked()
+        p.get_by_label("Repeat issue").select_option("week")
+        p.get_by_label("Next occurrence").fill((datetime.now(timezone.utc).date() + timedelta(days=7)).isoformat())
+        with self.saved():
+            button(p, "Save repeat schedule").click()
+        text(p, "Save as issue template").click()
+        p.get_by_label("Template name").fill("Customer review")
+        with self.saved("POST", "/planning"):
+            button(p, "Save template").click()
+        self.visit(self.project + "/plan")
+        expect(button(p, "Review plan")).to_be_visible()
+        button(p, "Timeline").click()
+        expect(text(p, "Launch window")).to_be_visible()
+        self.visit(self.project + "/reports")
+        expect(text(p, "Launch window")).to_be_visible()
+        text(p, "Customize dashboard").click()
+        p.get_by_label("Dashboard name").fill("Weekly review")
+        button(p, "Save dashboard").click()
+        expect(button(p, "Weekly review")).to_be_visible()
+        button(p, "New issue").click()
+        p.get_by_label("Issue template").select_option(label="Customer review")
+        expect(p.get_by_label("Issue title", exact=True)).to_have_value("Review plan")
+
+    def test_private_views(self):
+        p = self.page
+        self.issue("Review budget")
+        self.issue("Plan release")
+        self.visit(self.project + "/board")
+        p.get_by_label("Filter issues").fill("budget")
+        expect(text(p, "Plan release")).to_have_count(0)
+        button(p, "Saved views").click()
+        p.get_by_placeholder("View name").fill("Finance only")
+        button(p, "Save view").click()
+        button(p, "Clear filters").click()
+        expect(text(p, "Plan release")).to_be_visible()
+        button(p, "Saved views").click()
+        button(p, "Finance only").click()
+        expect(text(p, "Plan release")).to_have_count(0)
+        expect(text(p, "Review budget")).to_be_visible()
 
 
 

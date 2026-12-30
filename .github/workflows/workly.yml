@@ -36,6 +36,7 @@ jobs:
           WORKLY_SETUP=off WORKLY_PORT=18420 docker compose -p worklyserverqa up -d --build --wait
           python tests/smoke.py "$WORKLY_TEST_URL" --team
           python tests/browser.py
+          WORKLY_QA_PROJECT=worklyserverqa python tests/server_admin.py
           COMPOSE_PROJECT_NAME=worklyserverqa sh scripts/backup.sh "$RUNNER_TEMP/workly-backups"
       - name: Verify application-only installation
         run: |

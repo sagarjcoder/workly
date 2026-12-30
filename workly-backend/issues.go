@@ -6,7 +6,9 @@ import (
 
 const issueQuery = `SELECT i.id,i.project_id,i.column_id,i.title,i.description,i.kind,i.parent_id,i.blocker_id,i.archived,i.priority,i.status,
  i.reporter_user_id reporter_id,i.assignee_user_id assignee_id,i.story_points,i.due_date::text,i.sprint_id,
- i.order_index,i.created_at,i.updated_at,
+ i.order_index,i.created_at,i.updated_at,i.start_on::text,i.milestone_id,i.repeat_every,i.next_run::text,
+ coalesce((SELECT jsonb_agg(user_id ORDER BY user_id) FROM issue_people WHERE issue_id=i.id AND user_id IS DISTINCT FROM i.assignee_user_id),'[]') collaborator_ids,
+ coalesce((SELECT jsonb_object_agg(field_id,value) FROM issue_values WHERE issue_id=i.id),'{}') custom_values,
  coalesce((SELECT jsonb_agg(jsonb_build_object('id',l.id,'projectId',l.project_id,'name',l.name,'color',l.color,'createdAt',l.created_at) ORDER BY l.name)
   FROM labels l JOIN issue_labels il ON il.label_id=l.id WHERE il.issue_id=i.id),'[]') labels
  FROM issues i WHERE i.project_id=$1 `
@@ -23,6 +25,9 @@ func (r *request) issues() any {
 	}
 	if r.issue != 0 {
 		return r.one(issueQuery+"AND i.id=$2", r.project, r.issue)
+	}
+	if r.cache != nil && r.URL.RawQuery == "" && r.Method == "GET" {
+		return r.cachedBoard()
 	}
 	query := r.URL.Query()
 	var columnID, filter any
@@ -43,6 +48,10 @@ func (r *request) issues() any {
 }
 
 type issueInput struct {
+	StartOn, RepeatEvery, NextRun                              *string
+	MilestoneID                                                *int64
+	CollaboratorIDs                                            []int64
+	CustomValues                                               map[string]string
 	Kind                                                       *string
 	ParentID, BlockerID                                        *int64
 	Archived                                                   *bool
@@ -84,7 +93,12 @@ func (r *request) writeIssue(in issueInput) {
 	if in.AssigneeID != nil {
 		assignee = r.one("SELECT u.name FROM project_members m JOIN users u ON u.id=m.user_id WHERE m.project_id=$1 AND m.user_id=$2", r.project, in.AssigneeID)["name"].(string)
 	}
-	notify := r.issue == 0
+	created := r.issue == 0
+	before := object{}
+	if !created {
+		before = r.one("SELECT status,priority FROM issues WHERE id=$1", r.issue)
+	}
+	notify := created
 	if r.issue == 0 {
 		require(in.Title != nil && in.ColumnID != nil, 400, "Title and columnId required")
 		row := r.one(`INSERT INTO issues(project_id,column_id,title,description,priority,status,reporter_user_id,assignee_user_id,
@@ -139,6 +153,8 @@ func (r *request) writeIssue(in issueInput) {
 		n := r.exec("INSERT INTO issue_labels(issue_id,label_id) SELECT $1,id FROM labels WHERE project_id=$2 AND id=ANY($3::bigint[])", r.issue, r.project, ids)
 		require(n == int64(len(ids)), 404, "Label not found in project")
 	}
+	r.scheduleIssue(in)
+	r.events(created, before)
 }
 
 func (r *request) move() any {
@@ -150,7 +166,7 @@ func (r *request) move() any {
 	r.decode(&in)
 	require(in.ColumnID > 0, 400, "columnId required")
 	target := r.column(in.ColumnID)
-	old := r.one("SELECT column_id,status FROM issues WHERE id=$1", r.issue)
+	old := r.one("SELECT column_id,status,priority FROM issues WHERE id=$1", r.issue)
 	next := old["status"].(string)
 	if in.Status != nil {
 		next = status(*in.Status)
@@ -189,6 +205,7 @@ func (r *request) move() any {
 		}
 		r.record(kind, r.column(from)+" → "+target)
 	}
+	r.events(false, old)
 	return r.one(issueQuery+"AND i.id=$2", r.project, r.issue)
 }
 

@@ -50,6 +50,7 @@ class Client:
 owner, guest = Client(), Client()
 api, other = owner.call, guest.call
 api("GET", "/user", expect=401)
+assert api("GET","/server/brand")["brand"]
 assert api("GET", "/auth/options") == {"registration": "open", "email": False}
 api("POST", "/auth/code", dict(purpose="reset", email=owner.email), 400)
 api("POST", "/auth/reset", dict(email=owner.email), 400)
@@ -67,6 +68,9 @@ extra = api("POST", "/user", dict(name="Example", email=secrets.token_hex(8)+"@e
                                    password=owner.password, orgName="Example"))
 assert extra["organizationSlug"]
 assert len(api("GET", "/orgs")) == 1
+demo = "/orgs/" + str(api("POST", "/orgs", dict(name="Sandbox", demo=True))["id"])
+assert len(api("GET", demo + "/projects")) == 2
+api("DELETE", demo)
 org = "/orgs/" + str(api("POST", "/orgs", dict(name="Example team"))["id"])
 assert api("GET", org)["slug"].startswith("example-team")
 api("PUT", org, dict(name="Project team"))
@@ -221,6 +225,37 @@ assert api("POST", csv_path, dict(**data, preview=True))["count"] == 2
 assert "Release" not in api("GET", csv_path)["csv"]
 assert api("POST", csv_path, data)["count"] == 2
 assert "'=1+2" in api("GET", csv_path)["csv"]
+planning = p + "/planning"
+def option(category, name, detail="", **kwargs):
+    return api("POST", planning, dict(category=category, name=name, detail=detail, **kwargs))
+
+other("POST", planning, dict(category="field", name="Unauthorized", detail="Text"), 403)
+custom = option("field", "Effort", "Number")
+milestone = option("milestone", "Go live", target="2030-03-17")
+saved = option("view", "My bugs", "q=bugs")
+assert saved not in other("GET", planning)
+other("DELETE", planning + "/" + str(saved["id"]), expect=403)
+api("PUT", i, dict(startOn="2030-04-01", dueDate="2030-03-01"), 400)
+api("PUT", i, dict(customValues={str(custom["id"]): "bad"}), 400)
+api("PUT", i, dict(milestoneId=saved["id"]), 400)
+api("PUT", i, dict(collaboratorIds=[999999999]), 400)
+planned = api("PUT", i, dict(startOn="2030-03-01", dueDate="2030-03-10", milestoneId=milestone["id"],
+              customValues={str(custom["id"]): "4.5"}, collaboratorIds=[owner.uid],
+              repeatEvery="week", nextRun="2099-01-01"))
+assert planned["collaboratorIds"] == [owner.uid] and planned["nextRun"] == "2099-01-01"
+assert planned["customValues"][str(custom["id"])] == "4.5" and planned["startOn"] == "2030-03-01"
+assert api("GET", i + "/links") == []
+for obj in [custom, milestone, saved]:
+    api("DELETE", planning + "/" + str(obj["id"]))
+planned = api("PUT", i, dict(repeatEvery=""))
+assert not planned["customValues"] and planned["milestoneId"] is None and planned["nextRun"] is None
+option("rule", "Urgent alert", "urgent:notify admins")
+api("PUT", i, dict(priority="HIGHEST"))
+assert api("GET", "/notifications")["content"][0]["message"].startswith("Urgent alert")
+seeded = api("POST", projects, dict(name="Sample project", template="demo"))
+sample = projects + "/" + str(seeded["id"])
+assert len(api("GET", sample + "/issues")) == 6
+api("DELETE", sample)
 api("DELETE", p + f"/members/{guest.uid}")
 assert api("GET", i)["assigneeId"] is None
 other("GET", i, expect=403)

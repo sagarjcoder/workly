@@ -47,7 +47,7 @@ export default function ProjectMembersPage() {
               </thead>
               <tbody>
                 {members.map((m) => {
-                  const assigned = issues.filter((i) => i.assigneeId === m.userId);
+                  const assigned = issues.filter((i) => (i.assigneeId === m.userId || i.collaboratorIds.includes(m.userId)));
                   const only = lastAdmin && m.role === "ADMIN";
                   return (
                     <tr key={m.userId}>

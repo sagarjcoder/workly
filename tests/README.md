@@ -45,6 +45,24 @@ docker compose -p worklytestvm down --volumes
 
 `tests/connectors.py` uses a separate app-only project with the private database and Kafka broker in `worklyserverqa`. Follow the verify job in `.github/workflows/workly.yml` for the exact commands. It exercises the narrow setup layout and checks for a published outbox row. Run only against the disposable projects. Remove `worklyconnectorqa` first with both Compose files, then tear down `worklyserverqa` including its Kafka overlay.
 
+## Planning, operators and events
+
+The browser suite checks project settings, scheduling, issue templates, collaborator assignment, calendar and timeline, personal dashboards and private views. For the following additional checks, stop any other project using port 18420 first. Run in a clean checkout without a `.env` or production connector environment variables.
+
+```sh
+export WORKLY_BIND=127.0.0.1 WORKLY_PORT=18420 WORKLY_SETUP=off
+docker compose -p worklyplatformqa -f docker-compose.yml -f compose.redis.yml up -d --build --wait
+python tests/smoke.py http://127.0.0.1:18420 --team
+python tests/server_admin.py
+docker exec worklyplatformqa-redis-1 redis-cli info stats | grep keyspace
+python tests/events.py
+docker compose -p worklyplatformqa -f docker-compose.yml -f compose.redis.yml down --volumes
+```
+
+The operator test changes preferences, enforces an upload quota, creates and downloads a snapshot, and checks scheduled work. Set `WORKLY_SCREENSHOTS` to an empty directory to capture example screens. Use disposable data only. The event test reconfigures the test API and runs a private HTTP receiver. It checks signed deliveries, rejected signatures, deduplication, GitHub merges and GitLab commit links. It restores the default backend without Redis. Do not run other suites against this stack during the event test.
+
+To measure the small VM target, run on a dedicated 2 GB Linux VM, leave Kafka and Redis off, and record `docker stats --no-stream`, cgroup memory peaks, restarts and disk use before and after the team test and a backup. Test a restore into a fresh, isolated database before assessing production capacity.
+
 ## Cleanup
 
 This removes **all data and generated credentials for the workly-test project**. Only run it for the disposable project above.

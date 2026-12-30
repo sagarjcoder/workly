@@ -1,5 +1,6 @@
 "use client";
 
+import { Brand } from "@/components/brand";
 import Link from "next/link";
 import { useState, type ComponentProps, type ReactNode } from "react";
 import { BoardPreview } from "@/components/public/board-preview";
@@ -8,8 +9,7 @@ export const AuthPage = ({ children }: { children: ReactNode }) => (
   <main className="auth">
     <div className="auth-form">
       <Link href="/" className="row text-base font-bold">
-        <span className="brand-mark bg-ink text-white">W</span>
-        Workly
+        <Brand />
       </Link>
       {children}
     </div>

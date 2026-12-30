@@ -51,6 +51,7 @@ export function IssueCard({ issue, dragging, onDragStart, onDragEnd }: IssueCard
         <button className="glyph-btn" title="Move to a column" aria-label="Move to a column" onClick={(e) => menus.column(e, [issue])}>
           <Ellipsis size={16} />
         </button>
+        {!!issue.collaboratorIds.length && <small className="text-muted" title={issue.collaboratorIds.map(memberName).join(", ")}>+{issue.collaboratorIds.length}</small>}
         <button className="glyph-btn -ml-1.5" aria-label={`Assignee, ${memberName(issue.assigneeId) ?? "nobody"}`} onClick={(e) => menus.assignee(e, [issue])}>
           <Avatar id={issue.assigneeId} name={memberName(issue.assigneeId)} size={24} />
         </button>

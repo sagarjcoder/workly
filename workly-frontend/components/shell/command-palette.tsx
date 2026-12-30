@@ -33,7 +33,7 @@ export function CommandPalette({ onClose }: { onClose: () => void }) {
     const dark = resolvedTheme === "dark";
     const base = `/app/orgs/${orgId}`;
     const list: Result[] = issues
-      .filter((i) => (search ? matches(`${i.title} ${issueKey(i.id)}`) : i.assigneeId === userId && isOpen(i)))
+      .filter((i) => (search ? matches(`${i.title} ${issueKey(i.id)}`) : (i.assigneeId === userId || i.collaboratorIds.includes(userId)) && isOpen(i)))
       .slice(0, search ? 8 : 4)
       .map((i) => ({
         group: search ? "Issues" : "Your open issues",
